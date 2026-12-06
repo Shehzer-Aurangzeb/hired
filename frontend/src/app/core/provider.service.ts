@@ -42,10 +42,11 @@ export class ProviderService {
       .pipe(tap((info) => this.info.set(info)));
   }
 
-  test(): Observable<{ ok: boolean; provider: string; model: string }> {
+  /** One tiny call to the given choice, saved or not. Saves nothing. */
+  test(provider: ProviderName, model: string): Observable<{ ok: boolean; provider: string; model: string }> {
     return this.http.post<{ ok: boolean; provider: string; model: string }>(
       `${API}/api/settings/provider/test`,
-      {},
+      { provider, model },
     );
   }
 }

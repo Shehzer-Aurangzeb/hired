@@ -28,6 +28,26 @@ from .settings import get_settings
 from .tables import AppSetting
 
 PROVIDERS = ("ollama", "claude_code")
+# Model ids `claude --model` takes, newest first, as (id, label). "" leaves
+# the choice to Claude Code. ponytail: hand-kept list, add new models here
+# when Anthropic ships them; a plan without access to one fails at Test.
+CLAUDE_MODELS = (
+    ("", "Claude Code's default"),
+    ("claude-fable-5-2", "Fable 5.2"),
+    ("claude-fable-5-1", "Fable 5.1"),
+    ("claude-fable-5", "Fable 5"),
+    ("claude-opus-5-5", "Opus 5.5"),
+    ("claude-opus-5", "Opus 5"),
+    ("claude-opus-4-8", "Opus 4.8"),
+    ("claude-opus-4-7", "Opus 4.7"),
+    ("claude-opus-4-6", "Opus 4.6"),
+    ("claude-sonnet-5-5", "Sonnet 5.5"),
+    ("claude-sonnet-5", "Sonnet 5"),
+    ("claude-sonnet-4-6", "Sonnet 4.6"),
+    ("claude-haiku-5-5", "Haiku 5.5"),
+    ("claude-haiku-4-5", "Haiku 4.5"),
+)
+CLAUDE_IDS = [model for model, _ in CLAUDE_MODELS]
 
 # A local call generates at about 10 tokens a second, and a fit wants ~1,500.
 LOCAL_TIMEOUT = 600.0
@@ -153,18 +173,15 @@ class ClaudeCode(Provider):
                     timeout=CLAUDE_READ_TIMEOUT if read_dir else CLAUDE_TIMEOUT,
                 )
             except subprocess.TimeoutExpired as error:
-                raise HTTPException(504, "Claude Code took too long.") from error
+                raise HTTPException(504, "Claude Code took too long to answer. Try again, or pick a faster model such as Sonnet or Haiku.") from error
 
         try:
             out = json.loads(done.stdout)
         except ValueError:
             reason = (done.stderr or done.stdout).strip().splitlines()
-            raise HTTPException(502, f"Claude Code failed. {reason[-1] if reason else ''}".strip())
+            raise HTTPException(502, self.plain(reason[-1] if reason else ""))
         if out.get("is_error"):
-            message = str(out.get("result") or "unknown error")
-            if "authenticat" in message.lower() or "login" in message.lower():
-                message += " Run `claude` in a terminal and sign in again."
-            raise HTTPException(502, f"Claude Code refused: {message}")
+            raise HTTPException(502, self.plain(str(out.get("result") or "")))
 
         if isinstance(out.get("structured_output"), dict):
             return out["structured_output"]
@@ -172,6 +189,24 @@ class ClaudeCode(Provider):
             return _json(str(out.get("result") or ""))
         except ValueError as error:
             raise Unreadable("Claude Code answered in prose, not JSON.") from error
+
+
+    def plain(self, message: str) -> str:
+        """What went wrong and what to do about it, instead of the raw API error."""
+        said = message.lower()
+        if any(word in said for word in ("authenticat", "login", "oauth", "api key", "401")):
+            return ("Claude Code is signed out: its sign-in has expired. Open a terminal, run "
+                    "`claude`, type /login and sign in, then press Test connection again.")
+        if any(word in said for word in ("usage limit", "rate limit", "429", "quota")):
+            return ("You have used up your Claude allowance for now. Wait until it resets, "
+                    "or switch to a smaller model such as Haiku or to the local model.")
+        if "model" in said and any(word in said for word in ("not found", "not exist", "access", "invalid", "404")):
+            name = dict(CLAUDE_MODELS).get(self.model) or "the default model"
+            return (f"Your Claude account cannot use {name}. Pick another model "
+                    "and test again.")
+        if any(word in said for word in ("overloaded", "529", "500", "503")):
+            return "Claude is busy right now. Wait a minute and try again."
+        return f"Claude Code could not answer. It said: {message.strip() or 'nothing'}"
 
 
 class Demo(Provider):
@@ -272,6 +307,9 @@ class ProviderSetting(BaseModel):
 class ProviderInfo(ProviderSetting):
     # The models Ollama has pulled, for the picker. Empty when it is not running.
     local_models: list[str] = []
+    # Claude Code's own aliases, each the latest of its family. "" is
+    # whatever Claude Code itself defaults to.
+    claude_models: list[tuple[str, str]] = list(CLAUDE_MODELS)
     demo: bool = False
 
 
@@ -286,28 +324,40 @@ def get_provider(session: SessionDep) -> ProviderInfo:
     )
 
 
+def _checked(body: ProviderSetting) -> Provider:
+    """The provider a request names, checked: the model is handed to Ollama or to claude."""
+    model = body.model.strip()
+    if body.provider == "ollama":
+        if not model:
+            raise HTTPException(422, "Pick a local model.")
+        if model not in local_models():
+            raise HTTPException(422, f"Ollama has no model called {model}. Pull it with `ollama pull {model}`.")
+        return Ollama(model)
+    if body.provider == "claude_code":
+        if model not in CLAUDE_IDS:
+            raise HTTPException(422, f"Hired does not know a Claude model called {model!r}. Pick one from the list.")
+        return ClaudeCode(model)
+    raise HTTPException(422, f"Unknown provider {body.provider!r}. One of: {', '.join(PROVIDERS)}.")
+
+
 @router.put("/provider")
 def put_provider(body: ProviderSetting, session: SessionDep) -> ProviderInfo:
-    if body.provider not in PROVIDERS:
-        raise HTTPException(422, f"Unknown provider {body.provider!r}. One of: {', '.join(PROVIDERS)}.")
-    model = body.model.strip()
-    # Checked rather than trusted: the name is handed to Ollama or to claude.
-    if body.provider == "ollama" and model and model not in local_models():
-        raise HTTPException(422, f"Ollama has no model called {model}. Pull it with `ollama pull {model}`.")
-    if body.provider == "claude_code" and model and not re.fullmatch(r"[\w.\-\[\]]+", model):
-        raise HTTPException(422, "That is not a model name. Leave it empty for Claude Code's default.")
-
+    chosen = _checked(body)
     row = session.get(AppSetting, 1) or AppSetting(id=1)
-    row.provider, row.model = body.provider, model
+    row.provider, row.model = chosen.name, chosen.model
     session.add(row)
     session.commit()
     return get_provider(session)
 
 
 @router.post("/provider/test")
-def test_provider(session: SessionDep) -> dict:
-    """One tiny call, so a broken login shows here rather than mid-application."""
-    chosen = current(session)
+def test_provider(body: ProviderSetting, session: SessionDep) -> dict:
+    """
+    One tiny call to the provider on screen, saved or not, so a broken login
+    shows here rather than mid-application. Testing the saved one instead
+    answered "Connected: granite" for an unsaved Claude Code choice.
+    """
+    chosen = current(session) if get_settings().demo else _checked(body)
     try:
         answer = chosen.run(
             'Reply with JSON only: {"ok": true}',

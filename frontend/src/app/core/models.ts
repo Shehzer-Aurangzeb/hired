@@ -416,6 +416,8 @@ export interface ProviderInfo {
   model: string;
   /** Models Ollama has pulled. Empty when it is not running. */
   local_models: string[];
+  /** [model id, label] pairs; id "" is Claude Code's own default. */
+  claude_models: [string, string][];
   demo: boolean;
 }
 

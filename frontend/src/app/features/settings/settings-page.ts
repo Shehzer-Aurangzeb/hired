@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 
 import { ProviderName } from '../../core/models';
-import { ProviderService } from '../../core/provider.service';
+import { ProviderService, describe } from '../../core/provider.service';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 
@@ -69,9 +69,15 @@ import { Icon } from '../../shared/icon';
             </p>
           }
         } @else {
-          <input id="model" type="text" class="field mono" placeholder="Leave empty for Claude Code's default"
-                 [value]="model()" (input)="model.set($any($event.target).value)" />
-          <p class="text-fg-subtle mt-1 text-[11px]">An alias such as sonnet or opus, or a full model name.</p>
+          <select id="model" class="select mono" [value]="model()"
+                  (change)="model.set($any($event.target).value)">
+            @for (m of claudeModels(); track m[0]) {
+              <option [value]="m[0]">{{ m[1] }}</option>
+            }
+          </select>
+          <p class="text-fg-subtle mt-1 text-[11px]">
+            The default is whatever your Claude Code uses. Your plan may not include every model: Test connection tells you.
+          </p>
         }
       </div>
 
@@ -86,7 +92,7 @@ import { Icon } from '../../shared/icon';
           Save
         </button>
         <button type="button" class="btn btn-outline" [disabled]="busy()" (click)="test()"
-                title="One tiny call with the saved setting, so a broken login shows here.">
+                title="One tiny call with the choice above, saved or not, so a broken login shows here.">
           @if (testing()) {
             <app-icon name="refresh" [size]="14" class="animate-spin" />
             Testing
@@ -94,9 +100,14 @@ import { Icon } from '../../shared/icon';
             Test connection
           }
         </button>
-        @if (providers.label()) {
-          <span class="text-fg-subtle ml-auto text-[12px]">In use: {{ providers.label() }}</span>
-        }
+        <span class="text-fg-subtle ml-auto text-[12px]">
+          @if (unsaved()) {
+            <span class="text-warn">Not saved yet.</span>
+          }
+          @if (providers.label()) {
+            In use: {{ providers.label() }}
+          }
+        </span>
       </div>
     </div>
   `,
@@ -114,6 +125,12 @@ export class SettingsPage implements OnInit {
   readonly busy = computed(() => this.saving() || this.testing());
   readonly localModels = computed(() => this.providers.info()?.local_models ?? []);
   readonly canSave = computed(() => this.provider() !== 'ollama' || !!this.model());
+  readonly claudeModels = computed(() => this.providers.info()?.claude_models ?? [['', "Claude Code's default"]]);
+  /** The choice on screen differs from the one in use. */
+  readonly unsaved = computed(() => {
+    const info = this.providers.info();
+    return !!info && info.provider !== 'demo' && (info.provider !== this.provider() || info.model !== this.model());
+  });
 
   ngOnInit(): void {
     this.providers.load().subscribe({
@@ -154,10 +171,11 @@ export class SettingsPage implements OnInit {
   test(): void {
     this.testing.set(true);
     this.error.set(null);
-    this.providers.test().subscribe({
+    this.providers.test(this.provider(), this.model().trim()).subscribe({
       next: (result) => {
         this.testing.set(false);
-        this.toast.ok(`Connected: ${result.model}.`);
+        const saved = this.unsaved() ? ' Not saved yet: press Save to use it.' : '';
+        this.toast.ok(`Connected: ${describe(result.provider, result.model)}.${saved}`);
       },
       error: (error) => {
         this.testing.set(false);

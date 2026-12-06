@@ -217,10 +217,10 @@ def test_claude_code_runs_with_no_tools_and_reads_structured_output(monkeypatch,
         return subprocess.CompletedProcess(command, 0, json.dumps(out), "")
 
     monkeypatch.setattr(providers.subprocess, "run", fake)
-    assert providers.ClaudeCode("sonnet").run("hello", {"type": "object"}) == {"ok": True}
+    assert providers.ClaudeCode("claude-sonnet-5-5").run("hello", {"type": "object"}) == {"ok": True}
     command = seen["command"]
     assert command[command.index("--tools") + 1] == ""
-    assert command[command.index("--model") + 1] == "sonnet"
+    assert command[command.index("--model") + 1] == "claude-sonnet-5-5"
     assert seen["input"] == "hello"
 
 
@@ -235,7 +235,17 @@ def test_claude_code_says_when_its_login_has_expired(monkeypatch, tmp_path):
     )
     with pytest.raises(HTTPException) as caught:
         providers.ClaudeCode().run("hello", {})
-    assert "sign in again" in caught.value.detail
+    assert "/login" in caught.value.detail and "OAuth" not in caught.value.detail
+
+
+@pytest.mark.parametrize("said, hint", [
+    ("API Error: 429 usage limit reached", "allowance"),
+    ("There's an issue with the selected model (claude-fable-5-2). It may not exist or you may not have access to it.", "cannot use Fable 5.2"),
+    ("API Error: 529 Overloaded", "busy"),
+    ("something new", "It said: something new"),
+])
+def test_claude_code_errors_say_what_to_do(said, hint):
+    assert hint in providers.ClaudeCode("claude-fable-5-2").plain(said)
 
 
 def test_claude_code_missing_is_a_clear_error(monkeypatch):
@@ -296,8 +306,9 @@ def test_the_provider_setting_is_saved_and_checked(client, monkeypatch):
     monkeypatch.setattr(providers, "local_models", lambda: ["granite3.3:8b"])
     assert client.put("/api/settings/provider", json={"provider": "gpt"}).status_code == 422
     assert client.put("/api/settings/provider", json={"provider": "ollama", "model": "missing:1b"}).status_code == 422
-    saved = client.put("/api/settings/provider", json={"provider": "claude_code", "model": "sonnet"}).json()
-    assert (saved["provider"], saved["model"]) == ("claude_code", "sonnet")
+    assert client.put("/api/settings/provider", json={"provider": "claude_code", "model": "gpt-5"}).status_code == 422
+    saved = client.put("/api/settings/provider", json={"provider": "claude_code", "model": "claude-sonnet-5-5"}).json()
+    assert (saved["provider"], saved["model"]) == ("claude_code", "claude-sonnet-5-5")
     assert client.get("/api/settings/provider").json()["provider"] == "claude_code"
 
 
@@ -316,3 +327,16 @@ def test_the_profile_task_proposes_without_saving(client, monkeypatch, tmp_path)
     body = client.post("/api/profile/propose", json={"folder": str(tmp_path)}).json()
     assert any(d["op"] == "+" and "Jr" in d["text"] for d in body["diff"])
     assert client.get("/api/profile/source").json()["text"] == SOURCE
+
+
+def test_the_connection_test_tries_the_choice_on_screen_not_the_saved_one(client, monkeypatch):
+    """An unsaved Claude Code choice once came back "Connected: granite3.3:8b"."""
+    monkeypatch.setattr(providers, "local_models", lambda: ["granite3.3:8b"])
+    client.put("/api/settings/provider", json={"provider": "ollama", "model": "granite3.3:8b"})
+    tried = []
+    monkeypatch.setattr(
+        providers.ClaudeCode, "run", lambda self, *a, **k: tried.append(self.model) or {"ok": True}
+    )
+    body = client.post("/api/settings/provider/test", json={"provider": "claude_code", "model": "claude-opus-5-5"}).json()
+    assert (body["provider"], body["model"], tried) == ("claude_code", "claude-opus-5-5", ["claude-opus-5-5"])
+    assert client.get("/api/settings/provider").json()["provider"] == "ollama", "testing saves nothing"
