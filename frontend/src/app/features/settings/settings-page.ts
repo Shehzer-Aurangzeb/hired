@@ -58,7 +58,7 @@ import { Icon } from '../../shared/icon';
             <select id="model" class="select mono" [value]="model()"
                     (change)="model.set($any($event.target).value)">
               @for (name of localModels(); track name) {
-                <option [value]="name">{{ name }}</option>
+                <option [value]="name" [selected]="name === model()">{{ name }}</option>
               }
             </select>
           } @else {
@@ -72,7 +72,7 @@ import { Icon } from '../../shared/icon';
           <select id="model" class="select mono" [value]="model()"
                   (change)="model.set($any($event.target).value)">
             @for (m of claudeModels(); track m[0]) {
-              <option [value]="m[0]">{{ m[1] }}</option>
+              <option [value]="m[0]" [selected]="m[0] === model()">{{ m[1] }}</option>
             }
           </select>
           <p class="text-fg-subtle mt-1 text-[11px]">

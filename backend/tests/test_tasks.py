@@ -340,3 +340,23 @@ def test_the_connection_test_tries_the_choice_on_screen_not_the_saved_one(client
     body = client.post("/api/settings/provider/test", json={"provider": "claude_code", "model": "claude-opus-5-5"}).json()
     assert (body["provider"], body["model"], tried) == ("claude_code", "claude-opus-5-5", ["claude-opus-5-5"])
     assert client.get("/api/settings/provider").json()["provider"] == "ollama", "testing saves nothing"
+
+
+def test_an_outdated_claude_says_to_update(monkeypatch):
+    monkeypatch.setattr(providers, "claude_binary", lambda: "/old/claude")
+    said = "Claude Code 2.1.109 does not support this model; version 2.1.280 or newer is required. Run 'claude update'"
+    assert "claude update" in providers.ClaudeCode("claude-opus-5-5").plain(said)
+
+
+def test_the_newest_claude_on_path_wins(monkeypatch, tmp_path):
+    for name, version in (("old", "2.1.109"), ("new", "2.1.319")):
+        (tmp_path / name).mkdir()
+        binary = tmp_path / name / "claude"
+        binary.write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
+        binary.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'old'}:{tmp_path / 'new'}")
+    providers._newest_claude.cache_clear()
+    try:
+        assert providers._newest_claude() == str(tmp_path / "new" / "claude")
+    finally:
+        providers._newest_claude.cache_clear()

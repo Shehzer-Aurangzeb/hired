@@ -348,6 +348,8 @@ if BUNDLE.is_dir():
         # Must stay inside the bundle, or /../../.env becomes readable.
         if path and candidate.is_file() and candidate.is_relative_to(BUNDLE):
             return FileResponse(candidate)
-        return FileResponse(BUNDLE / "index.html")
+        # The page names the hashed bundles, so a cached copy keeps serving
+        # the old app after every build. The bundles themselves may cache.
+        return FileResponse(BUNDLE / "index.html", headers={"Cache-Control": "no-cache"})
 
     app.mount("/", StaticFiles(directory=BUNDLE), name="bundle")

@@ -12,10 +12,12 @@ An Anthropic API key provider would be a third class here with the same run().
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -197,6 +199,9 @@ class ClaudeCode(Provider):
         if any(word in said for word in ("authenticat", "login", "oauth", "api key", "401")):
             return ("Claude Code is signed out: its sign-in has expired. Open a terminal, run "
                     "`claude`, type /login and sign in, then press Test connection again.")
+        if "newer is required" in said or "claude update" in said:
+            return (f"The Claude Code that Hired runs ({claude_binary()}) is too old for this model. "
+                    "Run `claude update` in a terminal, then restart Hired with `bin/hired restart`.")
         if any(word in said for word in ("usage limit", "rate limit", "429", "quota")):
             return ("You have used up your Claude allowance for now. Wait until it resets, "
                     "or switch to a smaller model such as Haiku or to the local model.")
@@ -221,9 +226,33 @@ class Demo(Provider):
         return demo.answer(schema, prompt)
 
 
+# ponytail: cached for the life of the server; restart Hired after updating claude.
+@lru_cache
+def _newest_claude() -> str | None:
+    """
+    The newest `claude` on PATH. With nvm there is one per Node version, and
+    the first on PATH can be an old one that refuses new models.
+    """
+    found = []
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        path = str(Path(folder) / "claude")
+        if os.access(path, os.X_OK) and path not in found:
+            found.append(path)
+
+    def version(path: str) -> tuple[int, ...]:
+        try:
+            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=10).stdout
+        except Exception:  # noqa: BLE001 — a broken install just loses
+            return ()
+        match = re.match(r"(\d+)\.(\d+)\.(\d+)", out.strip())
+        return tuple(map(int, match.groups())) if match else ()
+
+    return max(found, key=version, default=None) or shutil.which("claude")
+
+
 def claude_binary() -> str:
     configured = get_settings().claude_path
-    found = configured or shutil.which("claude")
+    found = configured or _newest_claude()
     if not found or not Path(found).exists():
         raise HTTPException(
             503,
