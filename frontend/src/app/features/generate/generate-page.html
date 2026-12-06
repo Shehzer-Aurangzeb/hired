@@ -25,21 +25,14 @@
         <label class="label !mb-0 flex-1" for="jd">
           Posting text <span class="text-danger">*</span>
         </label>
-        @if (gen.models().length > 1) {
-          <select
-            id="model"
-            class="select mono !w-auto !py-1 text-[11px]"
-            [value]="gen.model()"
-            (change)="gen.useModel($any($event.target).value)"
-            aria-label="Model"
-            title="Reads the posting, scores it and chooses the bullets, Regenerate
-                   included. Binding: if it fails you get an error rather than a quiet
-                   answer from a different model."
+        @if (providers.label()) {
+          <a
+            routerLink="/settings"
+            class="stat-chip mono hover:text-fg text-[11px]"
+            title="Scores the posting and chooses the bullets. Change it in Settings."
           >
-            @for (name of gen.models(); track name) {
-              <option [value]="name">{{ name }}</option>
-            }
-          </select>
+            {{ providers.label() }}
+          </a>
         }
       </div>
       <textarea
@@ -155,6 +148,28 @@
                   </a>
                   <span class="chip" [class]="statusClass(prior.status)">{{ prior.status }}</span>
                   <span class="text-fg-subtle">{{ ago(prior.applied_at ?? prior.created_at) }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+
+        @if (scored.answer.met.length) {
+          <div class="border-line border-t p-4">
+            <p class="text-fg-muted mb-1.5 text-[11px] font-medium tracking-wide uppercase">
+              Met · {{ scored.answer.met.length }}
+            </p>
+            <ul class="flex flex-col gap-1.5">
+              @for (item of scored.answer.met; track item.requirement) {
+                <li class="text-[13px]">
+                  <span class="flex items-start gap-1.5">
+                    <app-icon name="check" [size]="13" class="text-accent mt-0.5 shrink-0" />
+                    <span [class.font-medium]="item.required">{{ item.requirement }}</span>
+                  </span>
+                  <span class="text-fg-subtle ml-5 block text-[12px]">
+                    <span class="mono" title="Line in your master profile">L{{ item.line }}</span>
+                    “{{ item.evidence }}”
+                  </span>
                 </li>
               }
             </ul>
@@ -352,27 +367,8 @@
               Blocked by the claim guard
             </span>
           }
-          <!-- Beside Regenerate, because the reason to change model is to pick
-               again. On the paste screen it was a round trip through the fit. -->
-          @if (gen.models().length > 1) {
-            <select
-              class="select mono !w-auto !py-1 text-[11px]"
-              [value]="gen.model()"
-              (change)="gen.useModel($any($event.target).value)"
-              [disabled]="gen.generating()"
-              aria-label="Model for the next regenerate"
-              title="Regenerate picks again with this model."
-            >
-              @for (name of gen.models(); track name) {
-                <option [value]="name">{{ name }}</option>
-              }
-            </select>
-          }
-          @if (servedBy() && servedBy() !== gen.model()) {
-            <span
-              class="stat-chip text-warn bg-warn-soft"
-              title="The model that actually answered, which is not the one selected."
-            >
+          @if (servedBy()) {
+            <span class="stat-chip mono text-[11px]" title="What chose these bullets.">
               {{ servedBy() }}
             </span>
           }
@@ -381,7 +377,7 @@
             class="btn btn-outline !min-h-8"
             [disabled]="!canRegenerate()"
             (click)="regenerate()"
-            title="Ask the model to pick again from the same posting. Costs one call."
+            title="Ask for a fresh selection from the same posting. Costs one call."
           >
             @if (gen.generating()) {
               <app-icon name="refresh" [size]="14" class="animate-spin" />

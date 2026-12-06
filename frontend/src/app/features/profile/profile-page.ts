@@ -14,14 +14,12 @@ import { MAX_BYTES } from '../../core/api';
 import { copyPrompt, openClaude } from '../../core/claude-draft';
 import { ago } from '../../core/dates';
 import {
-  AskChange,
-  AskReply,
-  AskTurn,
   Bullet,
   Experience,
   Project,
   ProfileDiff,
   ProfileIssue,
+  ProfileProposal,
   ProfileVersion,
   ValidationResult,
 } from '../../core/models';
@@ -282,7 +280,7 @@ export class ProfilePage {
 
   readonly TABS: { id: Tab; label: string; icon: string }[] = [
     { id: 'browse', label: 'Browse', icon: 'user' },
-    { id: 'ask', label: 'Ask', icon: 'claude' },
+    { id: 'ask', label: 'Update', icon: 'claude' },
     { id: 'edit', label: 'Source', icon: 'file-text' },
     { id: 'history', label: 'History', icon: 'history' },
   ];
@@ -399,150 +397,42 @@ export class ProfilePage {
     this.result.set(null);
   }
 
-  // ---------- ask ----------
-  // The model only proposes. Confirming goes through the normal save.
+  // ---------- update from a project folder ----------
+  // The provider proposes evidence-backed edits; nothing is saved until you
+  // confirm, and confirming goes through the normal save.
 
-  /**
-   * Built from whatever profile is loaded, never written here: hard-coded
-   * project names put real clients in a public repo, and the demo would be
-   * advertising somebody else's.
-   */
-  readonly askExamples = computed(() => {
-    const profile = this.resource.value();
-    const names = [
-      ...(profile?.experience ?? []).flatMap((e) => e.projects),
-      ...(profile?.projects ?? []),
-    ].map((project) => project.name);
-    const row = profile?.skills?.[0]?.line ?? 'Frontend';
-    return [
-      names.length >= 2
-        ? `I used Redux on ${names[0]} and ${names[1]}`
-        : names.length === 1
-          ? `I used Redux on ${names[0]}`
-          : 'I used Redux, working level',
-      `Add i18next to the ${row} skills row`,
-    ];
-  });
-
-  /** The first example doubles as the input's placeholder. */
-  readonly askPlaceholder = computed(() => this.askExamples()[0]);
-
-  readonly draft = signal('');
-  readonly turns = signal<AskTurn[]>([]);
-  readonly pending = signal<AskReply | null>(null);
+  readonly folder = signal('');
+  readonly pending = signal<ProfileProposal | null>(null);
   readonly asking = signal(false);
   readonly askError = signal<string | null>(null);
 
-  // Which fields each op shows for editing, in the order they read best.
-  private readonly EDITABLE: Record<string, string[]> = {
-    add_skill_evidence: ['target', 'level', 'last_used', 'years', 'context', 'evidence'],
-    update_skill_evidence: ['target', 'level', 'last_used', 'years', 'context', 'evidence'],
-    add_skill_item: ['line', 'target'],
-    add_bullet: ['project_id', 'text', 'metric_value', 'metric_source', 'metric_method'],
-    update_bullet: ['bullet_id', 'text', 'metric_value', 'metric_source', 'metric_method'],
-  };
-
-  readonly CHOICES: Record<string, string[]> = {
-    level: ['familiar', 'working', 'advanced', 'expert'],
-    context: ['professional', 'personal', 'academic', 'volunteer'],
-    metric_source: ['measured', 'estimated', 'reported'],
-  };
-
-  readonly correcting = signal(false);
-  readonly recomputing = signal(false);
-
-  readonly canAsk = computed(() => !!this.draft().trim() && !this.asking());
+  readonly canAsk = computed(() => !!this.folder().trim() && !this.asking());
   /** Confirming replaces the editor text, so wait for no unsaved edits. */
   readonly canConfirm = computed(
     () => !!this.pending()?.text && !this.dirty() && !this.saving() && !this.conflict(),
   );
 
-  send(): void {
+  propose(): void {
     if (!this.canAsk()) {
       return;
     }
-    const message = this.draft().trim();
     this.asking.set(true);
     this.askError.set(null);
-    this.service.ask(message, this.turns(), this.pending()?.changes ?? []).subscribe({
-      next: (reply) => {
+    this.pending.set(null);
+    this.service.propose(this.folder().trim()).subscribe({
+      next: (proposal) => {
         this.asking.set(false);
-        this.draft.set('');
-        this.turns.update((turns) => [
-          ...turns,
-          { role: 'you' as const, text: message },
-          { role: 'model' as const, text: reply.reply },
-        ]);
-        // A question-only reply has no proposal, so keep the current one.
-        this.pending.set(reply.text ? reply : { ...reply, ...this.keptProposal(reply) });
+        this.pending.set(proposal);
       },
       error: (error) => {
         this.asking.set(false);
-        this.askError.set(
-          error?.error?.detail ?? 'Could not reach the model. Nothing was changed.',
-        );
+        this.askError.set(error?.error?.detail ?? 'Could not reach the provider. Nothing was changed.');
       },
     });
-  }
-
-  fieldsOf(change: AskChange): string[] {
-    return this.EDITABLE[change.op] ?? ['target'];
-  }
-
-  valueOf(change: AskChange, field: string): string {
-    const value = change[field];
-    if (Array.isArray(value)) {
-      return value.join(', ');
-    }
-    return value === null || value === undefined ? '' : String(value);
-  }
-
-  /** Write the typed value back, then re-splice server-side for a fresh diff. */
-  setField(index: number, field: string, raw: string): void {
-    const held = this.pending();
-    if (!held) {
-      return;
-    }
-    const value =
-      field === 'evidence'
-        ? raw.split(',').map((part) => part.trim()).filter(Boolean)
-        : field === 'years'
-          ? (raw.trim() === '' ? null : Number(raw))
-          : raw;
-    const changes = held.changes.map((change, i) =>
-      i === index ? { ...change, [field]: value } : change,
-    );
-    this.pending.set({ ...held, changes });
-    this.recompute(changes);
-  }
-
-  private recompute(changes: AskChange[]): void {
-    this.recomputing.set(true);
-    this.service.editChanges(changes).subscribe({
-      next: (reply) => {
-        this.recomputing.set(false);
-        // Keep the model's reply; only the proposal changed.
-        this.pending.update((held) => (held ? { ...reply, reply: held.reply } : reply));
-      },
-      error: () => {
-        this.recomputing.set(false);
-        this.askError.set('Could not re-check that edit.');
-      },
-    });
-  }
-
-  private keptProposal(reply: AskReply): Partial<AskReply> {
-    const held = this.pending();
-    return held?.text
-      ? { text: held.text, diff: held.diff, added: held.added, removed: held.removed, changes: held.changes }
-      : {};
   }
 
   discard(): void {
-    this.turns.set([]);
     this.pending.set(null);
-    this.correcting.set(false);
-    this.draft.set('');
     this.askError.set(null);
   }
 
@@ -567,7 +457,7 @@ export class ProfilePage {
         this.saving.set(false);
         if (error.status === 409) {
           this.conflict.set({ text: error.error?.text ?? '', updated_at: error.error?.updated_at });
-          this.askError.set('The profile moved on while you were talking. Reload and ask again.');
+          this.askError.set('The profile changed since this was proposed. Reload and propose again.');
         } else {
           this.askError.set('Could not save that.');
         }

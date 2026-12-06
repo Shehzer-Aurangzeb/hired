@@ -26,6 +26,9 @@ class ApplicationIn(BaseModel):
     fit_score: int
     fit_reasoning: str = ""
     gaps: list[str] = []
+    # The validated fit answer and what produced it, from the fit response.
+    fit_json: dict = {}
+    fit_provider: str = ""
     fit_model: str = ""
 
     title_variant: str | None = None
@@ -52,15 +55,18 @@ class ApplicationOut(BaseModel):
     fit_score: int
     fit_reasoning: str
     gaps: list[str]
-    # Which model read the posting and scored it.
+    # The validated fit: met items citing master.md lines, and gaps.
+    fit_json: dict = {}
+    # Which provider and model scored it, and which chose the CV's bullets.
+    fit_provider: str = ""
     fit_model: str = ""
+    cv_provider: str = ""
 
     title_variant: str | None
     summary_text: str | None
     selected_bullet_ids: list[str]
     selected_bullets: list[dict]
     coverage: list[dict]
-    # Which model chose the bullets on the saved PDF.
     model: str = ""
     # Emails and form answers written for this posting, newest last.
     artifacts: list[dict] = []

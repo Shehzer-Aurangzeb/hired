@@ -6,14 +6,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from app import auth, generate, model, render
+from app import auth, generate, render
 from app.db import get_session
-from app.models import CvSection, GeneratedCv, ParsedJd, RequiredSkill, SelectedBullet
+from app.models import CvSection, GeneratedCv, SelectedBullet
 from app.render import render_html
 from app.profile_parser import parse_text
 from app.profile_template import DEFAULT_TEMPLATE
 from app.settings import Settings
-from fastapi import HTTPException
 from app.tables import ProfileSource
 
 PASSWORD = "correct horse battery staple"
@@ -69,11 +68,11 @@ def answers(monkeypatch, payload):
     """
     sent = {}
 
-    def fake(profile, jd_text, body):
+    def fake(profile, jd_text, provider, forced=None):
         sent["jd_text"] = jd_text
-        return payload
+        return payload, ""
 
-    monkeypatch.setattr(generate, "_select", fake)
+    monkeypatch.setattr(generate, "select", fake)
     return sent
 
 
@@ -119,26 +118,6 @@ def test_the_text_comes_from_the_profile_not_the_model(client, monkeypatch):
     assert printed["source_id"] == bullet.id and printed["rephrased"] is False
     assert body["cv"]["title"] == next(t.text for t in profile.titles if t.id == "frontend")
     assert body["cv"]["summary"] == next(s.text for s in profile.summaries if s.id == "frontend")
-
-
-def test_the_pool_never_contains_a_blocked_bullet(client, monkeypatch):
-    """A blocked bullet is never offered, so it cannot be picked by mistake."""
-    asked = []
-
-    def fake(prompt, schema, **_):
-        asked.append(prompt)
-        return {"title_id": "frontend", "bullet_ids": []}
-
-    monkeypatch.setattr(generate, "generate_json", fake)
-    save_profile(client)
-    client.post("/api/generate", json={"jd_text": JD})
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    blocked = next(
-        b for p in profile.all_projects() for b in p.bullets if b.status == "blocked"
-    )
-    assert asked, "the selector asked nothing"
-    assert not any(blocked.id in prompt for prompt in asked)
 
 
 def test_an_unknown_title_falls_back_and_says_so(client, monkeypatch):
@@ -684,11 +663,14 @@ def test_no_browser_does_not_stop_a_cv_being_generated(client, monkeypatch):
 # ---------- coverage: what the page backs ----------
 
 
-def _jd(*names: str) -> ParsedJd:
-    return ParsedJd(required_skills=[RequiredSkill(name=n, importance=3) for n in names])
-
-
 _PROFILE = parse_text(DEFAULT_TEMPLATE)
+
+
+def test_coverage_only_ever_names_a_bullet_that_printed():
+    """The provider's coverage is cut to the page: a trim can drop a bullet it counted on."""
+    answer = {"coverage": [{"requirement": "React", "bullet_ids": ["kept", "trimmed"]}]}
+    result = generate._coverage(answer, _sections(p=["kept"]))
+    assert [(c.skill, c.bullet_ids) for c in result] == [("React", ["kept"])]
 
 
 def _sections(**by_project: list[str]) -> list[CvSection]:
@@ -702,60 +684,6 @@ def _sections(**by_project: list[str]) -> list[CvSection]:
         )
         for project, ids in by_project.items()
     ]
-
-
-def test_coverage_credits_a_bullet_that_never_says_the_words():
-    answer = {"coverage": [{"skill": "Mobile App Development", "bullet_ids": ["sp-app"]}]}
-    result = generate._coverage(_jd("Mobile App Development"), answer, _sections(sp=["sp-app"]), _PROFILE)
-    assert [(c.skill, c.bullet_ids) for c in result] == [
-        ("Mobile App Development", ["sp-app"])
-    ]
-    assert result[0].bullet_ids  # evidenced
-
-
-def test_coverage_only_ever_names_a_bullet_that_printed():
-    """Read off the page, so a bullet that is not on it cannot be cited."""
-    result = generate._coverage(
-        _jd("TypeScript"), {}, _sections(sp=["TypeScript here"]), _PROFILE
-    )
-    assert result[0].bullet_ids == ["TypeScript here"]
-
-    gone = generate._coverage(_jd("TypeScript"), {}, _sections(sp=["Go elsewhere"]), _PROFILE)
-    assert gone[0].bullet_ids == []
-
-
-def test_coverage_reports_every_requirement_even_the_unbacked_ones():
-    result = generate._coverage(
-        _jd("React Native", "Xcode"), {}, _sections(sp=["Shipped a React Native app"]), _PROFILE
-    )
-    assert [c.skill for c in result] == ["React Native", "Xcode"]
-    assert result[0].bullet_ids and result[1].bullet_ids == []
-
-
-def test_coverage_reads_the_stack_line_and_the_skills_block_too():
-    """"JavaScript" was reported unbacked with TypeScript printed on the stack line."""
-    page = [CvSection(project_id="sp", project_name="sp", stack=["TypeScript", "Vitest"],
-                      bullets=[SelectedBullet(id="b", text="Built the screens.", source_id="b")])]
-    result = generate._coverage(_jd("Proficient in JavaScript (ES6+)", "Vitest", "Fortran"), {}, page, _PROFILE)
-    assert [(c.bullet_ids, c.backed_by) for c in result] == [([], "TypeScript"), ([], "Vitest"), ([], "")]
-
-
-def test_coverage_reports_the_posting_requirements_and_nothing_else():
-    result = generate._coverage(
-        _jd("TypeScript"), {}, _sections(sp=["Fortran and TypeScript"]), _PROFILE
-    )
-    assert [c.skill for c in result] == ["TypeScript"]
-
-
-def test_coverage_matches_a_requirement_by_meaning_not_by_wording():
-    """A posting writes "pull-request workflows"; a bullet writes "reviewing pull requests"."""
-    result = generate._coverage(
-        _jd("Pull-request workflows"),
-        {},
-        _sections(sp=["Reviewed pull requests to hold code quality"]),
-        _PROFILE,
-    )
-    assert result[0].bullet_ids
 
 
 # ---------- preview ----------
@@ -812,53 +740,6 @@ def test_linkify_escapes_the_label_it_did_not_link():
 # Each is a 502 with a sentence, not a traceback.
 
 
-def _reply(monkeypatch, payload):
-    """A Gemini response envelope holding whatever text is given."""
-
-    class Fake:
-        status_code = 200
-
-        @staticmethod
-        def json():
-            return payload
-
-    monkeypatch.setattr(model, "get_settings", lambda: Settings(secret_key="t", gemini_api_key="k"))
-    monkeypatch.setattr(model._CLIENT, "post", lambda *a, **k: Fake())
-
-
-def _wrapped(text: str) -> dict:
-    return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
-
-
-def test_prose_where_json_was_asked_for_is_a_502(monkeypatch):
-    _reply(monkeypatch, _wrapped("Sure! Here is your CV: ..."))
-    with pytest.raises(HTTPException) as caught:
-        model.generate_json("p", generate.BULLETS_SCHEMA)
-    assert caught.value.status_code == 502 and "unreadable" in caught.value.detail
-
-
-def test_truncated_json_is_a_502(monkeypatch):
-    _reply(monkeypatch, _wrapped('{"title_id": "frontend", "sections": ['))
-    with pytest.raises(HTTPException) as caught:
-        model.generate_json("p", generate.BULLETS_SCHEMA)
-    assert caught.value.status_code == 502
-
-
-def test_a_blocked_or_empty_answer_says_so(monkeypatch):
-    """No candidates is a safety block, not a parse problem, and reads that way."""
-    _reply(monkeypatch, {"candidates": []})
-    with pytest.raises(HTTPException) as caught:
-        model.generate_json("p", generate.BULLETS_SCHEMA)
-    assert caught.value.status_code == 502 and "blocked" in caught.value.detail
-
-
-def test_a_shape_we_did_not_expect_is_a_502_not_a_keyerror(monkeypatch):
-    _reply(monkeypatch, {"candidates": [{"content": {}}]})
-    with pytest.raises(HTTPException) as caught:
-        model.generate_json("p", generate.BULLETS_SCHEMA)
-    assert caught.value.status_code == 502
-
-
 def test_url_filter_only_passes_safe_schemes():
     assert render._url("github.com/x") == "https://github.com/x"
     assert render._url("mailto:a@b.c") == "mailto:a@b.c"
@@ -869,151 +750,16 @@ def test_url_filter_only_passes_safe_schemes():
 def test_an_unknown_title_falls_back_to_the_declared_default():
     """File order put "mobile" first. The profile says which one is the default."""
     from app.generate import _assemble
-    from app.models import ParsedJd
     from app.profile_parser import parse_text
     from app.profile_template import DEFAULT_TEMPLATE
 
     profile = parse_text(DEFAULT_TEMPLATE)
     default = next(t for t in profile.titles if "default" in t.use_when.casefold())
 
-    cv, flags = _assemble(profile, {"title_id": "dedicate", "sections": []}, None, ParsedJd())
+    cv, flags = _assemble(profile, {"title_id": "dedicate", "sections": []}, None)
 
     assert cv.title == default.text
     assert 'No title called "dedicate"' in flags[0].message
-
-
-def test_preferred_skills_break_ties_between_projects():
-    """
-    Every project backed React and TypeScript, so the required list separated
-    nothing and the nice-to-haves never entered the choice.
-    """
-    from app.models import ParsedJd, RequiredSkill
-
-    # TypeScript, not React: the Next.js side project is React too, so React
-    # alone already ranks it and leaves no tie for the nice-to-have to break.
-    profile = parse_text(DEFAULT_TEMPLATE)
-    required_only = generate._rank(
-        profile, ParsedJd(required_skills=[RequiredSkill(name="TypeScript", importance=3)]), 3
-    )
-    with_preferred = generate._rank(
-        profile,
-        ParsedJd(
-            required_skills=[RequiredSkill(name="TypeScript", importance=3)],
-            preferred_skills=[RequiredSkill(name="PostgreSQL", importance=1)],
-        ),
-        3,
-    )
-    assert required_only != with_preferred, "the nice-to-have changed nothing"
-    assert any("postgres" in " ".join(p.stack).casefold() for p in with_preferred)
-
-
-def test_the_response_names_the_model_that_answered(client, monkeypatch):
-    """A silent fallback to OpenRouter is indistinguishable from a bad day."""
-    from app import model as M
-
-    def fake(prompt, schema, turns=None, **_):
-        M.served.set("granite3.3:8b")
-        return {"title_id": "frontend", "sections": []}
-
-    monkeypatch.setattr(generate, "generate_json", fake)
-    save_profile(client)
-    body = client.post("/api/generate", json={"jd_text": JD, "parsed_jd": {}}).json()
-
-    assert body["model"] == "granite3.3:8b"
-
-
-def test_a_per_minute_limit_is_not_reported_as_a_spent_day(monkeypatch):
-    """Both limits return 429. Calling every one a spent day wastes a day."""
-    import httpx
-    from app.settings import Settings
-
-    body = {
-        "error": {
-            "code": 429,
-            "message": "Quota exceeded",
-            "details": [
-                {
-                    "@type": "type.googleapis.com/google.rpc.QuotaFailure",
-                    "violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel"}],
-                },
-                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "27s"},
-            ],
-        }
-    }
-    monkeypatch.setattr(
-        model._CLIENT, "post",
-        lambda *a, **k: httpx.Response(429, json=body, request=httpx.Request("POST", "http://x")),
-    )
-    with pytest.raises(Exception) as caught:
-        model._gemini("p", {}, Settings(secret_key="t", gemini_api_key="k"))
-
-    assert "Per-minute limit" in str(caught.value.detail)
-    assert "27s" in str(caught.value.detail)
-
-
-def test_a_degree_requirement_is_backed_by_the_profile_not_a_bullet():
-    """No bullet can evidence a degree, so it showed a cross on every posting."""
-    result = generate._coverage(
-        _jd("Degree in Computer Science or related field"), {}, _sections(sp=["sp-app"]), _PROFILE
-    )
-    assert result[0].bullet_ids == []
-    assert result[0].backed_by  # names the qualification instead
-
-
-def test_a_disposition_is_not_reported_as_an_unbacked_gap():
-    result = generate._coverage(
-        _jd("Clear written communication"), {}, _sections(sp=["sp-app"]), _PROFILE
-    )
-    assert result[0].backed_by == "not something a CV evidences"
-
-
-def test_export_stamps_the_model_onto_the_row(client, monkeypatch):
-    """The CV you kept should say what made it, not what is configured today."""
-    save_profile(client)
-    row = client.post(
-        "/api/applications",
-        json={"company": "C", "role": "R", "source": "LinkedIn", "jd_text": JD, "fit_score": 7},
-    ).json()
-    cv = GeneratedCv(title="T", summary="S", sections=[], skills_lines=[], coverage=[])
-    monkeypatch.setattr(generate, "to_pdf", lambda html: (b"%PDF-", 1))
-    client.post(
-        "/api/export",
-        json={"application_id": row["id"], "cv": cv.model_dump(), "model": "gemini-3.6-flash"},
-    )
-
-    detail = client.get(f"/api/applications/{row['id']}").json()
-    assert detail["model"] == "gemini-3.6-flash"
-
-
-def test_the_page_fills_with_what_the_posting_asked_for():
-    """Filling by the person's own priority put unrelated work on the page."""
-    from app.generate import _relevance
-
-    jd = ParsedJd(
-        required_skills=[RequiredSkill(name="WebSockets", importance=3)],
-        preferred_skills=[RequiredSkill(name="Zustand", importance=1)],
-    )
-    on_topic = _relevance("Moved monitoring from polling to WebSockets.", jd)
-    off_topic = _relevance("Integrated Stripe for physical book purchases.", jd)
-
-    assert on_topic == 3
-    assert off_topic == 0
-    assert _relevance("Built it on WebSockets and Zustand.", jd) == 4  # importance adds up
-
-
-def test_relevance_matches_words_not_whole_phrases():
-    """A parsed requirement is a phrase. It appears verbatim in no bullet ever."""
-    from app.generate import _relevance
-
-    jd = ParsedJd(
-        required_skills=[
-            RequiredSkill(name="TypeScript or JavaScript with React", importance=3),
-            RequiredSkill(name="Git and pull-request workflows", importance=2),
-        ]
-    )
-    assert _relevance("Built the front-end in React and TypeScript.", jd) == 3
-    assert _relevance("Led delivery, reviewing pull requests.", jd) == 2
-    assert _relevance("Redesigned client hosting to cap blast radius.", jd) == 0
 
 
 def test_a_selection_that_overruns_the_page_is_trimmed_to_one_page(monkeypatch):
@@ -1022,7 +768,6 @@ def test_a_selection_that_overruns_the_page_is_trimmed_to_one_page(monkeypatch):
     a full slate, so it overruns instead: the first live run printed two pages.
     """
     from app.generate import _assemble
-    from app.models import ParsedJd
     from app.profile_parser import parse_text
     from app.profile_template import DEFAULT_TEMPLATE
 
@@ -1042,7 +787,7 @@ def test_a_selection_that_overruns_the_page_is_trimmed_to_one_page(monkeypatch):
     # Over a page, and under it only once two bullets have gone.
     fill_to(monkeypatch, [1.6, 1.3, 0.95])
 
-    cv, flags = _assemble(profile, everything, None, ParsedJd())
+    cv, flags = _assemble(profile, everything, None)
 
     assert any("to keep this to one page" in f.message for f in flags), [
         f.message for f in flags
@@ -1156,7 +901,6 @@ def test_only_what_printed_can_stop_an_export():
     away, and leaves them on a clean page they cannot use.
     """
     from app.generate import _assemble
-    from app.models import Bullet, ParsedJd, Project, Rules
     from app.profile_parser import parse_text
     from app.profile_template import DEFAULT_TEMPLATE
 
@@ -1173,7 +917,6 @@ def test_only_what_printed_can_stop_an_export():
             "sections": [{"project_id": owner.id, "bullet_ids": [real.id, f"{real.id}#React"]}],
         },
         None,
-        ParsedJd(),
     )
 
     assert [f.type for f in flags if "#React" in f.message] == ["warn"]
@@ -1224,113 +967,6 @@ def test_generating_without_a_row_still_works(client, monkeypatch):
     assert body["cv"]["sections"]
 
 
-def test_a_project_with_nothing_relevant_is_dropped_not_an_error(client, monkeypatch):
-    """
-    Asked which of a crypto analysis platform's bullets suit a front-end
-    posting, qwen2.5:14b answered none — correctly, and the prompt asks for
-    exactly that. A guard treated it as a failure and 502'd the whole CV.
-    """
-    from app import generate as module
-    from app.models import ParsedJd
-    from app.profile_parser import parse_text
-    from app.profile_template import DEFAULT_TEMPLATE
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    asked = []
-
-    def fake(prompt, schema, turns=None, local="never", good=None):
-        if "title_id" in schema.get("properties", {}):
-            return {"title_id": "frontend"}
-        asked.append(prompt)
-        # Nothing fits the first project; the second has something.
-        return {"bullet_ids": [] if len(asked) == 1 else ["project-name-perf"]}
-
-    monkeypatch.setattr(module, "generate_json", fake)
-
-    class Body:
-        jd_text = JD
-        title_variant = None
-        parsed_jd = ParsedJd()
-        model = ""
-
-    picked = module._select(profile, JD, Body)
-
-    assert len(asked) > 1, "it stopped at the empty one"
-    assert all(section["bullet_ids"] for section in picked["sections"])
-
-
-def test_a_desire_is_a_trait_whatever_the_reader_called_it():
-    """"Desire to own code quality" came back labelled a skill and counted as a gap."""
-    from app.generate import _non_bullet
-    from app.profile_parser import parse_text
-    from app.profile_template import DEFAULT_TEMPLATE
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    for trait in ("Desire to own code quality and user experience",
-                  "Understanding of fundamental UX principles for the web"):
-        assert _non_bullet(trait, profile) == "not something a CV evidences", trait
-    # A technical "understanding of" is still a skill.
-    assert _non_bullet("Understanding of relational databases", profile) == ""
-
-
-def test_mobile_work_stays_off_a_web_posting_that_never_asks_for_it():
-    """
-    A React Native chat app led a web front-end posting on the word "React",
-    three mobile bullets deep. Halved, it came second. Off the page, unless the
-    title is mobile or the posting names mobile work.
-    """
-    from app.generate import _rank
-    from app.models import Bullet, ParsedJd, Project, RequiredSkill
-    from app.profile_parser import parse_text
-    from app.profile_template import DEFAULT_TEMPLATE
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    web = Project(id="web", name="Web", priority=1, tags=["frontend"],
-                  bullets=[Bullet(id="w1", text="Built React screens in TypeScript.")])
-    app = Project(id="app", name="App", priority=1, tags=["mobile", "frontend"],
-                  bullets=[Bullet(id="a1", text="Built React Native screens in TypeScript."),
-                           Bullet(id="a2", text="Shipped the React app to both stores.")])
-    profile.experience = []
-    profile.projects = [app, web]
-
-    def ids(title, *asks):
-        jd = ParsedJd(required_skills=[RequiredSkill(name=n, importance=3) for n in asks])
-        return [p.id for p in _rank(profile, jd, 7, title=title)]
-
-    assert ids("frontend", "React", "TypeScript") == ["web"]
-    assert ids("mobile", "React", "TypeScript") == ["app", "web"]
-    assert "app" in ids("frontend", "React Native")
-    assert "app" in ids("frontend", "iOS")
-
-
-def test_a_second_mobile_project_outranks_web_work_on_a_mobile_title():
-    """
-    A React Native posting got one mobile project and three web ones: once the
-    first app covered React Native, the second was all overlap, counted a
-    quarter, and every web project won on words like "testing" and "api".
-    """
-    from app.generate import _rank
-    from app.models import Bullet, ParsedJd, Project, RequiredSkill
-    from app.profile_parser import parse_text
-    from app.profile_template import DEFAULT_TEMPLATE
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    chat = Project(id="chat", name="Chat", priority=1, tags=["mobile"],
-                   bullets=[Bullet(id="c1", text="Built React Native screens in TypeScript.")])
-    store = Project(id="store", name="Store", priority=1, tags=["mobile"],
-                    bullets=[Bullet(id="s1", text="Shipped a React Native app in TypeScript with Jest tests.")])
-    web = Project(id="web", name="Web", priority=1, tags=["frontend", "backend"],
-                  bullets=[Bullet(id="w1", text="Built a REST API with Jest tests in TypeScript.")])
-    profile.experience = []
-    profile.projects = [web, chat, store]
-    jd = ParsedJd(required_skills=[
-        RequiredSkill(name=n, importance=3) for n in ("React Native", "TypeScript", "REST APIs", "Jest")
-    ])
-    ranked = [p.id for p in _rank(profile, jd, 7, title="mobile")]
-    assert ranked.index("chat") < ranked.index("web")
-    assert ranked.index("store") < ranked.index("web")
-
-
 def test_a_skills_row_with_only_with_needs_a_project_of_that_kind_on_the_page():
     from app.models import SkillLine
 
@@ -1350,133 +986,9 @@ def test_a_bullet_id_returned_twice_prints_once():
     assert [b.id for b in chosen] == [bullet.id] and flags == []
 
 
-def test_a_project_covering_most_of_the_posting_beats_one_adding_a_single_preferred_item():
-    from app.generate import _rank
-    from app.models import Bullet, ParsedJd, Project, RequiredSkill
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    first = Project(id="first", name="First", priority=1, tags=["fullstack"],
-                    bullets=[Bullet(id="f1", text="Built React and PostgreSQL work in TypeScript.")])
-    product = Project(id="product", name="Product", priority=1, tags=["frontend"],
-                      bullets=[Bullet(id="p1", text="Built React screens in TypeScript against PostgreSQL.")])
-    hosting = Project(id="hosting", name="Hosting", priority=2, tags=["infra"],
-                      bullets=[Bullet(id="h1", text="Moved client sites to cloud hosting.")])
-    profile.experience = []
-    profile.projects = [first, hosting, product]
-    jd = ParsedJd(
-        required_skills=[RequiredSkill(name=n, importance=3) for n in ("React", "TypeScript", "PostgreSQL")],
-        preferred_skills=[RequiredSkill(name="exposure to a cloud platform", importance=1)],
-    )
-    assert [p.id for p in _rank(profile, jd, 7, title="fullstack")] == ["first", "product", "hosting"]
-
-
-def test_the_skills_block_leads_with_what_the_posting_asks_and_stays_one_line_a_row():
-    from app.models import SkillLine
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    profile.skills = [
-        SkillLine(line="Frontend", items=["React Hook Form", "Storybook", "TypeScript", "React"] + [f"Lib{i}" for i in range(20)]),
-        SkillLine(line="CMS", items=["WordPress", "Sanity"]),
-        SkillLine(line="Backend", items=["Express"]),
-        SkillLine(line="Data", items=["MongoDB"]),
-    ]
-    jd = _jd("Experience with React", "Knowledge of JavaScript")
-    rows = generate._skills(profile, set(), jd)
-    # Named outranks implied: React was asked for, TypeScript only implies JavaScript.
-    assert rows[0].items[:2] == ["React", "TypeScript"]
-    assert all(len(f"{r.line}: " + " · ".join(r.items)) <= generate._SKILLS_ROW_CHARS for r in rows)
-    # Nothing asked for or printed: dropped, but three rows always remain, in written order.
-    assert [r.line for r in rows] == ["Frontend", "CMS", "Backend"]
-
-
-def test_the_headline_keeps_the_written_role_and_takes_the_postings_words():
-    from app.models import SkillsLine
-
-    lines = [SkillsLine(line="Frontend", items=["React", "TypeScript", "JavaScript", "HTML", "CSS", "Storybook"])]
-    jd = _jd("Experience with React", "Knowledge of JavaScript, HTML/CSS")
-    written = "Front-End Engineer | React · Next.js · TypeScript · Design Systems"
-    assert generate._headline(written, lines, jd) == "Front-End Engineer | React · JavaScript · HTML · CSS"
-    # Nothing to reflect: the written line stands.
-    assert generate._headline(written, lines, _jd("Rust")) == written
-
-
-def test_years_of_experience_are_answered_from_the_employment_dates():
-    from app.models import Experience, SkillEvidence
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    profile.experience = [
-        Experience(name="A", start="2020-01", end="2021-12"),
-        Experience(name="B", start="2021-07", end="2022-12"),  # overlap counted once
-    ]
-    profile.skill_evidence = [SkillEvidence(name="React", years=1.5)]
-    assert generate._non_bullet("3 to 5 years of experience in a similar position", profile) == "3 years of experience"
-    assert generate._non_bullet("0 to 5 years of relevant experience", profile)
-    assert generate._non_bullet("5+ years of experience", profile) == ""
-    assert generate._non_bullet("2+ years with React", profile) == ""
-    assert generate._non_bullet("1+ years with React", profile) == "1.5 years of React"
-
-
-def test_the_headline_follows_the_postings_weight_not_the_row_order():
-    from app.models import SkillsLine
-
-    lines = [SkillsLine(line="Frontend", items=["React", "TypeScript"]), SkillsLine(line="Mobile", items=["React Native"])]
-    jd = ParsedJd(
-        required_skills=[RequiredSkill(name="Development with React Native", importance=3)],
-        preferred_skills=[RequiredSkill(name="Typescript, React", importance=1)],
-    )
-    assert generate._headline("Mobile Engineer | X · Y", lines, jd) == "Mobile Engineer | React Native · React · TypeScript"
-
-
 def test_bullets_print_in_the_order_written_not_the_order_picked():
     from app.models import Bullet, Project
 
     project = Project(id="p", name="P", bullets=[Bullet(id="lead", text="Built a tool."), Bullet(id="how", text="Built it on X.")])
     assert [b.id for b in generate._bullets(project, ["how", "lead"], _PROFILE.rules, [])] == ["lead", "how"]
 
-
-def test_one_of_your_own_projects_takes_a_free_slot_but_never_displaces_work():
-    from app.generate import _rank
-    from app.models import Bullet, Experience, Project, RequiredSkill
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    work = [Project(id=f"w{i}", name=f"W{i}", priority=1, bullets=[Bullet(id=f"w{i}b", text="Built React screens.")]) for i in range(5)]
-    mine = Project(id="mine", name="Mine", priority=2, bullets=[Bullet(id="m", text="Built a React tool.")])
-    profile.projects = [mine]
-    jd = ParsedJd(required_skills=[RequiredSkill(name="React", importance=3)])
-
-    profile.experience = [Experience(name="Co", projects=work[:3])]
-    assert [p.id for p in _rank(profile, jd, 7)][-1] == "mine"
-    profile.experience = [Experience(name="Co", projects=work)]
-    # max_projects of four: four employer projects fill it, so no slot is free.
-    assert "mine" not in [p.id for p in _rank(profile, jd, 4)]
-
-
-def test_a_slash_list_of_frameworks_is_several_asks():
-    """
-    "React/Next.js/Expo/Native" was one want: once Next.js answered it the
-    Expo app added nothing, and a posting naming Expo printed no mobile work.
-    """
-    from app.generate import _alternatives, _rank
-    from app.models import Bullet, ParsedJd, Project, RequiredSkill
-    from app.profile_parser import parse_text
-    from app.profile_template import DEFAULT_TEMPLATE
-
-    assert _alternatives("React/Next.js/Expo/Native") == ["React", "Next.js", "Expo", "Native"]
-    assert _alternatives("Python / Django") == ["Python", "Django"]
-    assert _alternatives("CI/CD") == ["CI/CD"]
-
-    profile = parse_text(DEFAULT_TEMPLATE)
-    web = Project(id="web", name="Web", priority=1, tags=["frontend"],
-                  bullets=[Bullet(id="w1", text="Built a Next.js app in TypeScript with Jest tests.")])
-    tool = Project(id="tool", name="Tool", priority=1, tags=["backend"],
-                   bullets=[Bullet(id="t1", text="Built a REST API in TypeScript with Jest tests.")])
-    app = Project(id="app", name="App", priority=1, tags=["mobile"],
-                  bullets=[Bullet(id="a1", text="Shipped an Expo app in TypeScript.")])
-    profile.experience = []
-    profile.projects = [web, tool, app]
-    jd = ParsedJd(required_skills=[
-        RequiredSkill(name=n, importance=3)
-        for n in ("React/Next.js/Expo/Native", "TypeScript", "Jest")
-    ])
-    ranked = [p.id for p in _rank(profile, jd, 7, title="fullstack")]
-    assert ranked.index("app") < ranked.index("tool")

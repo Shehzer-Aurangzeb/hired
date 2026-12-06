@@ -14,7 +14,7 @@ from datetime import timedelta
 from sqlmodel import select
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import applications, artifacts, ask, auth, fit, generate
+from . import applications, artifacts, auth, fit, generate, providers, tasks
 from .db import SessionDep, init_db
 from .models import Profile, ValidationResult
 from .profile_parser import ProfileError, parse_text, replace_bullet_text, validate_text
@@ -267,6 +267,53 @@ def diff_version(version: int, session: SessionDep) -> Diff:
     )
 
 
+class ProposeBody(BaseModel):
+    folder: str
+
+
+class ProposeOut(BaseModel):
+    summary: str
+    edits: list[dict]
+    diff: list[DiffLine]
+    # The whole profile with the edits applied. Nothing is saved: the screen
+    # shows the diff and saves this through PUT /profile/source on approval.
+    text: str
+    provider: str
+    model: str
+
+
+@api.post("/profile/propose")
+def propose(body: ProposeBody, session: SessionDep) -> ProposeOut:
+    """Evidence-backed master.md edits from one project folder. Rules: prompts/profile.md."""
+    row = _row(session)
+    if row is None:
+        raise HTTPException(404, "No profile saved yet.")
+    folder = Path(body.folder).expanduser().resolve()
+    if not folder.is_dir():
+        raise HTTPException(422, f"No folder at {folder}.")
+    provider = providers.current(session)
+    if not provider.reads_files:
+        raise HTTPException(
+            422,
+            f"{provider.label} cannot read a folder. Switch to Claude Code in Settings for this.",
+        )
+    proposal, _notice = tasks.run(
+        provider,
+        tasks.profile_prompt(row.text, folder),
+        tasks.PROFILE_SCHEMA,
+        lambda raw: tasks.check_profile(raw, row.text),
+        read_dir=folder,
+    )
+    return ProposeOut(
+        summary=proposal.summary,
+        edits=[edit.model_dump() for edit in proposal.edits],
+        diff=[DiffLine(op=line[0], text=line) for line in proposal.diff],
+        text=proposal.text,
+        provider=provider.name,
+        model=provider.served,
+    )
+
+
 @api.post("/profile/versions/{version}/restore")
 def restore_version(version: int, body: RestoreBody, session: SessionDep):
     """Restore by appending the old text as a new version, via the normal save path."""
@@ -280,7 +327,7 @@ def restore_version(version: int, body: RestoreBody, session: SessionDep):
 
 api.include_router(applications.router)
 api.include_router(artifacts.router)
-api.include_router(ask.router)
+api.include_router(providers.router)
 api.include_router(fit.router)
 api.include_router(generate.router)
 

@@ -31,17 +31,14 @@
           }
           @if (application.fit_model) {
             ·
-            <span class="mono text-fg-subtle" title="The model that read the posting and scored it."
-              >scored by {{ application.fit_model }}</span
+            <span class="mono text-fg-subtle" title="What read the posting and scored it."
+              >scored by {{ describe(application.fit_provider, application.fit_model) }}</span
             >
           }
           @if (application.model) {
             ·
-            <span
-              class="mono"
-              [class]="application.model.startsWith('gemini') ? 'text-fg-subtle' : 'text-warn'"
-              title="The model that chose these bullets."
-              >CV by {{ application.model }}</span
+            <span class="mono text-fg-subtle" title="What chose these bullets."
+              >CV by {{ describe(application.cv_provider, application.model) }}</span
             >
           }
         </p>
@@ -328,6 +325,20 @@
           </header>
           <div class="p-3.5">
             <p class="text-[13px] leading-relaxed">{{ application.fit_reasoning }}</p>
+            @if (application.fit_json.met?.length) {
+              <ul class="mt-2.5 flex flex-col gap-1">
+                @for (item of application.fit_json.met; track item.requirement) {
+                  <li class="text-[12px]">
+                    <app-icon name="check" [size]="12" class="text-accent mr-1 align-[-1px]" />
+                    <span class="font-medium">{{ item.requirement }}</span>
+                    <span class="text-fg-subtle">
+                      · <span class="mono" title="Line in your master profile">L{{ item.line }}</span>
+                      “{{ item.evidence }}”
+                    </span>
+                  </li>
+                }
+              </ul>
+            }
             @if (application.gaps.length) {
               <p class="mt-2.5 flex flex-wrap items-center gap-1.5">
                 <span class="text-fg-muted text-[11px] font-medium">Gaps</span>
@@ -417,22 +428,6 @@
               Answer it
             }
           </button>
-          @if (gen.models().length > 1) {
-            <select
-              class="select mono !w-auto !py-1 text-[11px]"
-              [value]="gen.model()"
-              (change)="gen.useModel($any($event.target).value)"
-              [disabled]="!!writing()"
-              aria-label="Model"
-              title="Which model writes it. They differ more here than anywhere
-                     else in the app: the same prompt gave one model five plain
-                     sentences and another a cover letter twice the length."
-            >
-              @for (name of gen.models(); track name) {
-                <option [value]="name">{{ name }}</option>
-              }
-            </select>
-          }
         </div>
 
         @if (draft(); as made) {

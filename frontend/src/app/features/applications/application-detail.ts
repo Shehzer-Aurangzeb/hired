@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, map, of, switchMap } from 'rxjs';
 
 import { ApplicationsService } from '../../core/applications.service';
-import { GenerateService } from '../../core/generate.service';
+import { describe } from '../../core/provider.service';
 import { Coverage, computeCoverage } from '../../core/coverage';
 import { ago, daysSince } from '../../core/dates';
 import {
@@ -34,12 +34,8 @@ export class ApplicationDetail {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly sanitizer = inject(DomSanitizer);
-  /** Holds the model list and the chosen one, shared with the Generate screen. */
-  readonly gen = inject(GenerateService);
-
-  constructor() {
-    this.gen.loadModels();
-  }
+  /** A provider and model as people read them. */
+  readonly describe = describe;
 
   readonly statuses = APPLICATION_STATUSES;
   readonly track = TRACK;

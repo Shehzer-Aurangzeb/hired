@@ -5,9 +5,7 @@ import { Observable, catchError, map, of, shareReplay, tap } from 'rxjs';
 import { API } from './api';
 import { AuthService } from './auth.service';
 import {
-  AskChange,
-  AskReply,
-  AskTurn,
+  ProfileProposal,
   Profile,
   ProfileDiff,
   ProfileSource,
@@ -80,13 +78,9 @@ export class ProfileService {
   }
 
   /** Returns a proposed change. Saves nothing; confirming calls save(). */
-  ask(message: string, history: AskTurn[], pending: AskChange[]): Observable<AskReply> {
-    return this.http.post<AskReply>(`${API}/api/profile/ask`, { message, history, pending });
-  }
-
-  /** Re-apply a proposal the person corrected. Same guards, no model call. */
-  editChanges(changes: AskChange[]): Observable<AskReply> {
-    return this.http.post<AskReply>(`${API}/api/profile/ask/edit`, { changes });
+  /** Evidence-backed edits proposed from one project folder. Nothing is saved. */
+  propose(folder: string): Observable<ProfileProposal> {
+    return this.http.post<ProfileProposal>(`${API}/api/profile/propose`, { folder });
   }
 
   /** Newest first; the first is current. */

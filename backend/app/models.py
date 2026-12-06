@@ -317,6 +317,13 @@ class RequiredSkill(BaseModel):
     # evidences and which therefore counts neither for nor against a score.
     kind: str = "skill"
 
+    @model_validator(mode="before")
+    @classmethod
+    def _bare_name(cls, value: object) -> object:
+        # Rows imported by hand store skills as plain strings; one such row
+        # used to 500 the whole applications list.
+        return {"name": value} if isinstance(value, str) else value
+
     @field_validator("importance")
     @classmethod
     def _one_to_three(cls, value: int) -> int:

@@ -26,7 +26,8 @@ export type IconName =
   | 'upload'
   | 'more'
   | 'copy'
-  | 'claude';
+  | 'claude'
+  | 'settings';
 
 // Inline Lucide SVGs. Inlining avoids an icon dependency and DomSanitizer.
 @Component({
@@ -61,6 +62,18 @@ export type IconName =
           <path d="M12.0 9.8L12.0 2.4" />
           <path d="M13.1 10.1L16.8 3.7" />
           <path d="M13.9 10.9L20.3 7.2" />
+        }
+        @case ('settings') {
+          <!-- Lucide sliders-horizontal -->
+          <path d="M21 4h-7" />
+          <path d="M10 4H3" />
+          <path d="M21 12h-9" />
+          <path d="M8 12H3" />
+          <path d="M21 20h-5" />
+          <path d="M12 20H3" />
+          <path d="M14 2v4" />
+          <path d="M8 10v4" />
+          <path d="M16 18v4" />
         }
         @case ('sparkles') {
           <path
