@@ -11,7 +11,7 @@ OUT = HERE.parent / "src" / "assets" / "shots"
 BACKEND = HERE.parents[1] / "backend"
 PORT = 8765
 URL = f"http://127.0.0.1:{PORT}"
-PASSWORD = "demo-password-for-screenshots"
+PASSWORD = "demo-password-for-screenshots"  # the demo's own sign-in, never a real one
 
 # Must be set before importing the app, which reads settings at import time.
 tmp = Path(tempfile.mkdtemp(prefix="hired-demo-"))
@@ -19,9 +19,9 @@ tmp = Path(tempfile.mkdtemp(prefix="hired-demo-"))
 # Playwright looks in ~/Library/Caches where macOS and cleanup tools delete it.
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".playwright"))
 os.environ.update(
-    HIRED_DATABASE_URL=f"sqlite:///{tmp / 'demo.db'}",
+    HIRED_DEMO="1",
+    HIRED_DATABASE_URL="sqlite://",  # in memory: demo mode refuses anything else
     HIRED_SECRET_KEY="demo-only-not-a-secret",
-    HIRED_GEMINI_API_KEY="",
     HIRED_OLLAMA_MODEL="",
 )
 sys.path.insert(0, str(BACKEND))
@@ -33,34 +33,17 @@ os.environ["HIRED_PASSWORD_HASH"] = hash_password(PASSWORD)
 import uvicorn  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-from app import ask, demo, fit, generate, model  # noqa: E402
-from app.db import engine, init_db  # noqa: E402
+from app import demo  # noqa: E402
 from app.main import app  # noqa: E402
 
-# One source for the demo data. This file used to carry its own copy, and the
-# two drifted the first time either was edited.
 JD = demo.JD
-# The picker only renders with two or more models, so offer the measured set.
-MODELS = ["granite3.3:8b", "qwen2.5:14b", "qwen3:8b", "gemini-3.6-flash"]
-model.available = fit.available = lambda _settings: MODELS
-
-
-def fake(prompt, schema, *_, **__):
-    # Named as the picked model, so the screens show which one answered.
-    model.served.set(model.pick.get() or MODELS[0])
-    return demo.answer(schema, prompt)
-
-
-fit.generate_json = fake
-generate.generate_json = fake
-ask.generate_json = fake
 
 
 def serve() -> None:
-    init_db()
+    # The app seeds itself on startup in demo mode, with canned answers.
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
-    for _ in range(100):
+    for _ in range(300):
         if server.started:
             return
         time.sleep(0.1)
@@ -75,6 +58,9 @@ def main() -> None:
         page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
 
         def shot(name: str, full: bool = False) -> None:
+            # The screens are fictional already; the demo banner is not part of the product.
+            page.add_style_tag(content="[role=status]:has(app-icon), .demo-banner { display: none !important }")
+            page.evaluate("document.querySelectorAll('div').forEach(d => { if (d.textContent.trim().startsWith('Demo mode.') && d.children.length < 4) d.style.display = 'none' })")
             page.wait_for_load_state("load")
             page.wait_for_timeout(1200)
             page.screenshot(path=OUT / f"{name}.png", full_page=full)
@@ -83,14 +69,7 @@ def main() -> None:
         page.goto(f"{URL}/login")
         page.fill("#password", PASSWORD)
         page.click("button[type=submit]")
-        page.wait_for_url("**/setup")
-        shot("setup")
-
-        # In its own thread: seeding prints real PDFs, and a second
-        # sync_playwright cannot be opened inside the one this block holds.
-        seeding = threading.Thread(target=demo.seed, args=(engine,))
-        seeding.start()
-        seeding.join()
+        page.wait_for_url(lambda url: "/login" not in url)
 
         page.goto(f"{URL}/generate")
         page.fill("textarea", JD)
@@ -125,15 +104,24 @@ def main() -> None:
         page.wait_for_timeout(1500)  # the PDF preview renders after the page
         shot("detail")
 
+        # Logging a new person: the form that takes the note you sent and the day.
+        page.click("button:has-text('Add person')")
+        page.fill("input[placeholder='Victor Lecerf']", "Priya Raman")
+        page.fill("input[placeholder^='Hiring manager']", "Engineering manager")
+        page.fill("input[placeholder^='https://www.linkedin']", "https://www.linkedin.com/in/priya-raman-demo")
+        page.fill("textarea[placeholder^='Paste the note']", "Hi Priya, I applied for the Senior Front-End role and rebuilt a 50,000-row ledger table at my last job. Would be glad to connect.")
+        page.wait_for_timeout(500)
+        shot("outreach")
+
         page.goto(f"{URL}/profile")
         shot("profile")
 
-        # Ask: a sentence in, a diff waiting on a decision.
+        # Ask: a folder or repository in, with a note on what it is. Not sent:
+        # the demo engine reads no files, so the proposal itself cannot be shown.
         page.goto(f"{URL}/profile?tab=ask")
-        page.fill("#ask-input", "I used Redux on Ledgerline and Tidepool, working level")
-        page.click("button[aria-label=Send]")
-        page.wait_for_selector("text=What would change", timeout=30_000)
-        page.wait_for_timeout(600)
+        page.fill("#folder-input", "https://github.com/maya-okafor/ledgerline")
+        page.fill("#note-input", "The Ledgerline app already in my profile. I added the Redux migration since.")
+        page.wait_for_timeout(400)
         shot("ask")
 
         # History: versions on the left, what restoring would change on the right.

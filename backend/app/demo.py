@@ -166,8 +166,85 @@ def _attach_cv(session, row, profile) -> None:
         for b in s.bullets
     ]
     row.coverage = [item.model_dump() for item in cv.coverage]
-    row.cv_provider = row.model = "demo"
+    row.cv_provider, row.model = "claude_code", "claude-sonnet-5-5"
     session.add(row)
+
+
+# What the detail page shows for the application that went out. Invented, like the rest.
+DEMO_INFO = {
+    "posted": "2026-12-01",
+    "seen_on": "LinkedIn, then the Fernhill careers page",
+    "confirmed": "Yes, still open on the company's own board",
+    "recruiter": "Dana Whitfield, Talent Partner",
+    "pay": "CAD 130,000-155,000 a year",
+    "work_mode": "Hybrid, 2 days a week in Toronto",
+    "hours": "Full-time",
+    "years": "5+",
+    "company": "Payments company, about 120 people, Series B",
+    "stack": ["React", "TypeScript", "React Query", "GraphQL", "Playwright"],
+    "interview": [
+        "Recruiter screen, 30 min, video",
+        "Take-home: a data-dense table, about 3 hours",
+        "Pairing session on the take-home, 60 min, with two engineers",
+        "Final round with the head of engineering, 45 min",
+    ],
+    "apply": "Fernhill careers page, then email Dana with the CV",
+    "flags": ["Posting asks for a cover letter in the form"],
+    "angle": "Ledgerline table virtualisation and the TanStack Query move; be honest about React Native.",
+}
+
+DEMO_OUTREACH = [
+    {
+        "id": "a1b2c3d4",
+        "name": "Dana Whitfield",
+        "title": "Talent Partner at Vantage Point",
+        "channel": "linkedin",
+        "link": "https://www.linkedin.com/in/dana-whitfield-demo",
+        "status": "replied",
+        "follow_up_on": None,
+        "notes": "Replied the same day and asked for a good time to talk.",
+        "messages": [
+            {
+                "kind": "connection_note",
+                "text": "Hi Dana, I applied for the Senior Front-End role. I rebuilt a 50,000-row ledger table in React and TypeScript. Would be glad to connect.",
+                "sent_at": "2026-12-02",
+                "from_them": False,
+            },
+            {
+                "kind": "reply",
+                "text": "Thanks for applying. Your table work is close to what the team needs. Are you free Thursday for a short call?",
+                "sent_at": "2026-12-03",
+                "from_them": True,
+            },
+        ],
+        "created_at": "2026-12-02T09:00:00+00:00",
+    },
+    {
+        "id": "e5f6a7b8",
+        "name": "Marcus Hale",
+        "title": "Head of Engineering",
+        "channel": "email",
+        "link": "marcus@vantagepoint.example",
+        "status": "sent",
+        "follow_up_on": "2026-12-09",
+        "notes": "Address from the team page.",
+        "messages": [
+            {
+                "kind": "email",
+                "text": "Hi Marcus, I applied for the Senior Front-End role and wanted to put a face to it. I cut p75 load time by 40% on a 50,000-row ledger table at my last job. Happy to share how if useful.",
+                "sent_at": "2026-12-02",
+                "from_them": False,
+            },
+            {
+                "kind": "follow_up",
+                "text": "Hi Marcus, a short follow-up on my note last week. I can send the profiling write-up if that helps the team.",
+                "sent_at": None,
+                "from_them": False,
+            },
+        ],
+        "created_at": "2026-12-02T09:30:00+00:00",
+    },
+]
 
 
 def _parsed() -> dict:
@@ -204,8 +281,8 @@ def seed(engine) -> None:
                 jd_text=JD if status in SENT else f"{role} at {company}.",
                 jd_parsed=_parsed() if status in SENT else {"company": company, "role": role},
                 fit_json=FIT if status in SENT else {},
-                fit_provider="demo",
-                fit_model="demo",
+                fit_provider="claude_code",
+                fit_model="claude-sonnet-5-5",
                 fit_score=score,
                 fit_reasoning=FIT["summary"] if status in SENT else "",
                 gaps=gaps,
@@ -213,6 +290,8 @@ def seed(engine) -> None:
                 created_at=when,
                 applied_at=when if status not in ("saved", "skipped") else None,
             )
+            if company == "Vantage Point":
+                row.info, row.outreach = DEMO_INFO, DEMO_OUTREACH
             session.add(row)
             # SENT is already "the application went out, whatever route it
             # took". Hand-listing the statuses missed rejected, and you cannot
