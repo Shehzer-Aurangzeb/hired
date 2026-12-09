@@ -93,6 +93,15 @@ class Application(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now)
     notes: str | None = None
 
+    # The posting's facts in separate fields (posted, pay, stack, interview
+    # stages...), so the page can show them as sections instead of one block of
+    # text. Shape: info.Info. `notes` stays as free text for the person's own.
+    info: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    # The people messaged about this posting, and what was sent to each and
+    # when. On the row, like artifacts: read with their application, never
+    # queried across. Shape: outreach.Contact.
+    outreach: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
+
 
 class AppSetting(SQLModel, table=True):
     """One row: the provider chosen in Settings and the model it runs."""
@@ -111,6 +120,8 @@ ADDED_COLUMNS = {
         "fit_json": "JSON NOT NULL DEFAULT '{}'",
         "fit_provider": "VARCHAR NOT NULL DEFAULT ''",
         "cv_provider": "VARCHAR NOT NULL DEFAULT ''",
+        "info": "JSON NOT NULL DEFAULT '{}'",
+        "outreach": "JSON NOT NULL DEFAULT '[]'",
     }
 }
 

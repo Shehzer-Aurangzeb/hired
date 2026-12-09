@@ -1,20 +1,25 @@
 """FastAPI app: middleware, profile and version routes, and the built frontend."""
 
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
+import os
+import re
+import subprocess
+import sys
+import tempfile
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import difflib
 from datetime import timedelta
 
 from sqlmodel import select
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import applications, artifacts, auth, fit, generate, providers, tasks
+from . import applications, artifacts, auth, fit, generate, outreach, providers, tasks
 from .db import SessionDep, init_db
 from .models import Profile, ValidationResult
 from .profile_parser import ProfileError, parse_text, replace_bullet_text, validate_text
@@ -268,7 +273,72 @@ def diff_version(version: int, session: SessionDep) -> Diff:
 
 
 class ProposeBody(BaseModel):
-    folder: str
+    # A folder on this computer, or a public GitHub repository's link.
+    source: str
+    # The person's messages, oldest first: what the project is (new, or one
+    # already in the profile) and, when revising, what to change.
+    notes: list[str] = Field(default=[], max_length=20)
+    # The proposal being revised, as {summary, edits}. Absent the first time.
+    last: dict | None = None
+
+
+GITHUB = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
+
+
+@contextmanager
+def project(source: str):
+    """The folder to read: the one named, or a temporary copy of a public GitHub repo."""
+    source = source.strip()
+    if "github.com" in source:
+        match = GITHUB.match(source)
+        if not match:
+            raise HTTPException(422, "Paste the repository's own link, like https://github.com/owner/repo.")
+        url = f"https://github.com/{match[1]}/{match[2]}"
+        with tempfile.TemporaryDirectory(prefix="hired-repo-") as temp:
+            folder = Path(temp) / match[2]
+            try:
+                done = subprocess.run(
+                    # History without every old file version: git log works,
+                    # and only today's files are downloaded.
+                    ["git", "clone", "--quiet", "--filter=blob:none", f"{url}.git", str(folder)],
+                    # A private repo would ask for a password nobody can type.
+                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+                    capture_output=True, text=True, timeout=600,
+                )
+            except subprocess.TimeoutExpired as error:
+                raise HTTPException(504, f"Copying {url} took too long. Clone it yourself and choose the folder.") from error
+            if done.returncode:
+                raise HTTPException(422, f"Could not copy {url}. Check the link, and that the repository is public.")
+            yield folder
+        return
+    folder = Path(source).expanduser().resolve()
+    if not folder.is_dir():
+        raise HTTPException(422, f"No folder at {folder}.")
+    yield folder
+
+
+@api.post("/profile/pick-folder")
+def pick_folder() -> dict:
+    """
+    The macOS folder picker. A web page cannot learn a folder's path, but the
+    server runs on the same Mac. An empty folder means the person cancelled.
+    """
+    if sys.platform != "darwin":
+        raise HTTPException(501, "The folder picker needs macOS. Type the folder's path instead.")
+    script = (
+        'tell application "System Events" to activate\n'
+        'tell application "System Events" to return POSIX path of '
+        '(choose folder with prompt "Choose a project folder for Hired")'
+    )
+    try:
+        done = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return {"folder": ""}
+    if done.returncode:
+        if "-128" in done.stderr:  # cancelled
+            return {"folder": ""}
+        raise HTTPException(502, "The folder picker would not open. Type the folder's path instead.")
+    return {"folder": done.stdout.strip().rstrip("/")}
 
 
 class ProposeOut(BaseModel):
@@ -284,26 +354,25 @@ class ProposeOut(BaseModel):
 
 @api.post("/profile/propose")
 def propose(body: ProposeBody, session: SessionDep) -> ProposeOut:
-    """Evidence-backed master.md edits from one project folder. Rules: prompts/profile.md."""
+    """Evidence-backed master.md edits from one project. Rules: prompts/profile.md."""
     row = _row(session)
     if row is None:
         raise HTTPException(404, "No profile saved yet.")
-    folder = Path(body.folder).expanduser().resolve()
-    if not folder.is_dir():
-        raise HTTPException(422, f"No folder at {folder}.")
     provider = providers.current(session)
     if not provider.reads_files:
         raise HTTPException(
             422,
             f"{provider.label} cannot read a folder. Switch to Claude Code in Settings for this.",
         )
-    proposal, _notice = tasks.run(
-        provider,
-        tasks.profile_prompt(row.text, folder),
-        tasks.PROFILE_SCHEMA,
-        lambda raw: tasks.check_profile(raw, row.text),
-        read_dir=folder,
-    )
+    notes = [note.strip() for note in body.notes if note.strip()]
+    with project(body.source) as folder:
+        proposal, _notice = tasks.run(
+            provider,
+            tasks.profile_prompt(row.text, folder, notes, body.last),
+            tasks.PROFILE_SCHEMA,
+            lambda raw: tasks.check_profile(raw, row.text),
+            read_dir=folder,
+        )
     return ProposeOut(
         summary=proposal.summary,
         edits=[edit.model_dump() for edit in proposal.edits],
@@ -327,6 +396,7 @@ def restore_version(version: int, body: RestoreBody, session: SessionDep):
 
 api.include_router(applications.router)
 api.include_router(artifacts.router)
+api.include_router(outreach.router)
 api.include_router(providers.router)
 api.include_router(fit.router)
 api.include_router(generate.router)

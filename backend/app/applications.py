@@ -8,6 +8,7 @@ from sqlmodel import select
 
 from .db import SessionDep
 from .models import ParsedJd
+from .outreach import Contact, Info
 from .tables import SENT, STATUSES, Application, now, stamp
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -39,6 +40,8 @@ class ApplicationIn(BaseModel):
 
     status: str = "saved"
     notes: str | None = None
+    info: Info = Info()
+    outreach: list[Contact] = []
 
 
 class ApplicationOut(BaseModel):
@@ -78,6 +81,9 @@ class ApplicationOut(BaseModel):
     applied_at: str | None
     created_at: str
     notes: str | None
+    # The posting's facts by section, and the people messaged about it.
+    info: dict = {}
+    outreach: list[dict] = []
 
     @classmethod
     def of(cls, row: Application) -> "ApplicationOut":
@@ -90,10 +96,11 @@ class ApplicationOut(BaseModel):
 
 
 class ApplicationPatch(BaseModel):
-    """Only status and notes are editable; the rest records what was sent."""
+    """Only status, notes and the posting info are editable; the rest records what was sent."""
 
     status: str | None = None
     notes: str | None = None
+    info: Info | None = None
 
 
 def _check_status(status: str) -> None:
@@ -117,7 +124,9 @@ def list_applications(session: SessionDep) -> list[ApplicationOut]:
 @router.post("", status_code=201)
 def create_application(body: ApplicationIn, session: SessionDep) -> ApplicationOut:
     _check_status(body.status)
-    row = Application(**body.model_dump())
+    row = Application(**body.model_dump(exclude={"info", "outreach"}))
+    row.info = body.info.model_dump()
+    row.outreach = [c.model_dump() for c in body.outreach]
     if body.status in SENT:
         row.applied_at = now()
     session.add(row)
@@ -148,6 +157,9 @@ def patch_application(
     if "notes" in changed:
         # fields_set, not a None check, so an explicit null clears the notes.
         row.notes = body.notes
+
+    if "info" in changed and body.info is not None:
+        row.info = body.info.model_dump()
 
     session.add(row)
     session.commit()

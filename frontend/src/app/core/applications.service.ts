@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { API } from './api';
-import { Application, Artifact } from './models';
+import { Application, Artifact, Contact } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationsService {
@@ -24,6 +24,19 @@ export class ApplicationsService {
 
   patch(id: number, changes: Partial<Application>): Observable<Application> {
     return this.http.patch<Application>(`${API}/api/applications/${id}`, changes);
+  }
+
+  /** Adds a person to the posting's outreach. The server gives it an id. */
+  addContact(id: number, contact: Omit<Contact, 'id' | 'created_at'>): Observable<Contact> {
+    return this.http.post<Contact>(`${API}/api/applications/${id}/outreach`, contact);
+  }
+
+  saveContact(id: number, contact: Contact): Observable<Contact> {
+    return this.http.put<Contact>(`${API}/api/applications/${id}/outreach/${contact.id}`, contact);
+  }
+
+  deleteContact(id: number, contactId: string): Observable<void> {
+    return this.http.delete<void>(`${API}/api/applications/${id}/outreach/${contactId}`);
   }
 
   /** Writes an email or a form answer from the application and keeps it on the row. */

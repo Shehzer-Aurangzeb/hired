@@ -515,6 +515,56 @@ export interface Application {
   applied_at: string | null;
   created_at: string;
   notes: string | null;
+  /** The posting's facts by section. Empty fields mean the posting did not say. */
+  info: Partial<PostingInfo>;
+  /** The people messaged about this posting, and what was sent and when. */
+  outreach: Contact[];
+}
+
+/** What the posting says, one fact per field. */
+export interface PostingInfo {
+  posted: string;
+  seen_on: string;
+  confirmed: string;
+  recruiter: string;
+  pay: string;
+  work_mode: string;
+  hours: string;
+  years: string;
+  company: string;
+  stack: string[];
+  /** Every stage, in order. */
+  interview: string[];
+  apply: string;
+  flags: string[];
+  angle: string;
+}
+
+export type OutreachChannel = 'linkedin' | 'email' | 'other';
+export type OutreachStatus = 'drafted' | 'sent' | 'accepted' | 'replied' | 'no_reply' | 'closed';
+export type MessageKind = 'connection_note' | 'message' | 'email' | 'follow_up' | 'reply';
+
+export interface OutreachMessage {
+  kind: MessageKind;
+  text: string;
+  /** ISO date. Null means it is still a draft. */
+  sent_at: string | null;
+  /** True when this is their reply, not something sent to them. */
+  from_them: boolean;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  title: string;
+  channel: OutreachChannel;
+  /** A LinkedIn URL or an email address, only when a public page showed it. */
+  link: string;
+  status: OutreachStatus;
+  follow_up_on: string | null;
+  notes: string;
+  messages: OutreachMessage[];
+  created_at: string;
 }
 
 /** An email or a form answer, written from the application and kept on it. */

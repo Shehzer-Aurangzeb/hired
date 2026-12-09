@@ -11,11 +11,17 @@ Run from backend/ (the database path in .env is relative to it):
   .venv/bin/python -m app.cli save fit 42 < answer.json
   .venv/bin/python -m app.cli context cv 42
   .venv/bin/python -m app.cli save cv 42 < answer.json
-  .venv/bin/python -m app.cli context profile ~/code/some-repo
+  .venv/bin/python -m app.cli context profile ~/code/some-repo --note "new personal project"
   .venv/bin/python -m app.cli save profile < answer.json            # shows the diff
   .venv/bin/python -m app.cli save profile --write < answer.json    # saves a new version
 
 A rejected answer exits 1 with the reason, so the chat can fix it and try once more.
+
+Outreach and the posting's facts go in the same way, through the models the API uses:
+
+  .venv/bin/python -m app.cli outreach 42 < contact.json   # add a person (outreach.Contact)
+  .venv/bin/python -m app.cli outreach 42 --update ID < contact.json   # replace that person
+  .venv/bin/python -m app.cli info 42 < info.json          # set the sections (outreach.Info)
 """
 
 import argparse
@@ -31,18 +37,21 @@ from .db import engine, init_db
 from .profile_parser import parse_text
 from .providers import ClaudeCode
 from .render import filename, render_html, to_pdf
-from .tables import Application, current_profile, stamp
+from .tables import Application, current_profile, now, stamp
 
 PROVIDER = "claude_chat"
 
 
 def main(argv: list[str] | None = None) -> int:
+    if (argv if argv is not None else sys.argv[1:])[:1] in (["outreach"], ["info"]):
+        return record(argv if argv is not None else sys.argv[1:])
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     parser.add_argument("step", choices=("context", "save"))
     parser.add_argument("task", choices=("fit", "cv", "profile"))
     parser.add_argument("target", nargs="?", default="", help="application id, or a folder for profile context")
     parser.add_argument("--model", default="claude", help="the model name saved on the row")
     parser.add_argument("--write", action="store_true", help="profile only: save the new version")
+    parser.add_argument("--note", action="append", default=[], help="profile only: what the person says about the folder")
     args = parser.parse_args(argv)
 
     init_db()
@@ -52,20 +61,60 @@ def main(argv: list[str] | None = None) -> int:
             return fail("No profile saved yet.")
         try:
             if args.step == "context":
-                print(context(session, args.task, args.target, source.text))
+                print(context(session, args.task, args.target, source.text, args.note))
                 return 0
             return save(session, args, source)
         except (tasks.Invalid, ValidationError, ValueError) as error:
             return fail(f"Rejected, nothing was saved: {error}")
 
 
-def context(session: Session, task: str, target: str, text: str) -> str:
+def record(argv: list[str]) -> int:
+    """Add or replace a contact, or set the info sections, on an application."""
+    import secrets
+
+    from .outreach import Contact, Info
+
+    parser = argparse.ArgumentParser(prog="python -m app.cli")
+    parser.add_argument("what", choices=("outreach", "info"))
+    parser.add_argument("target")
+    parser.add_argument("--update", metavar="CONTACT_ID", help="outreach only: replace this person")
+    args = parser.parse_args(argv)
+    init_db()
+    with Session(engine) as session:
+        try:
+            row = application(session, args.target)
+            data = json.loads(sys.stdin.read())
+            if args.what == "info":
+                row.info = Info(**data).model_dump()
+                print(f"Saved the posting sections for #{row.id}.")
+            else:
+                contact = Contact(**data).model_dump()
+                people = list(row.outreach)
+                if args.update:
+                    if not any(c["id"] == args.update for c in people):
+                        raise ValueError(f"#{row.id} has no contact {args.update}.")
+                    contact["id"] = args.update
+                    people = [contact if c["id"] == args.update else c for c in people]
+                else:
+                    contact["id"] = secrets.token_hex(4)
+                    people.append(contact)
+                contact["created_at"] = contact["created_at"] or stamp(now())
+                row.outreach = people
+                print(f"Saved {contact['name']} on #{row.id} (contact id {contact['id']}).")
+            session.add(row)
+            session.commit()
+        except (ValidationError, ValueError) as error:
+            return fail(f"Rejected, nothing was saved: {error}")
+    return 0
+
+
+def context(session: Session, task: str, target: str, text: str, notes: list[str] = ()) -> str:
     # Built as for Claude Code: the whole profile, no section picking.
     if task == "profile":
         folder = Path(target).expanduser().resolve()
         if not folder.is_dir():
             raise ValueError(f"No folder at {folder}.")
-        return tasks.profile_prompt(text, folder)
+        return tasks.profile_prompt(text, folder, list(notes))
     row = application(session, target)
     if task == "fit":
         return tasks.fit_prompt(ClaudeCode(), text, row.jd_text)[0]
