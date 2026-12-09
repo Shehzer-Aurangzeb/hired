@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, map, of, switchMap } from 'rxjs';
 
 import { ApplicationsService } from '../../core/applications.service';
-import { GenerateService } from '../../core/generate.service';
+import { describe } from '../../core/provider.service';
 import { Coverage, computeCoverage } from '../../core/coverage';
 import { ago, daysSince } from '../../core/dates';
 import {
@@ -18,6 +18,10 @@ import {
 import { SEGMENTS, inSegment, scoreTone, statusClass, waitingDays } from '../../core/pipeline';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
+import { OutreachPanel } from './outreach-panel';
+import { PostingInfoCard } from './posting-info';
+
+type TabKey = 'sent' | 'fit' | 'notes' | 'email' | 'jd';
 
 /** Forward stages only; rejected and skipped are not steps. */
 const TRACK: ApplicationStatus[] = ['saved', 'applied', 'replied', 'interview', 'offer'];
@@ -25,7 +29,7 @@ const TRACK: ApplicationStatus[] = ['saved', 'applied', 'replied', 'interview', 
 @Component({
   selector: 'app-application-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, OutreachPanel, PostingInfoCard],
   templateUrl: './application-detail.html',
 })
 export class ApplicationDetail {
@@ -34,11 +38,12 @@ export class ApplicationDetail {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly sanitizer = inject(DomSanitizer);
-  /** Holds the model list and the chosen one, shared with the Generate screen. */
-  readonly gen = inject(GenerateService);
+  /** A provider and model as people read them. */
+  readonly describe = describe;
 
-  constructor() {
-    this.gen.loadModels();
+  /** Claude's mark for the Claude providers, the llama for a local model. */
+  engineIcon(provider: string): 'claude' | 'ollama' | 'sparkles' {
+    return provider === 'ollama' ? 'ollama' : provider === 'demo' ? 'sparkles' : 'claude';
   }
 
   readonly statuses = APPLICATION_STATUSES;
@@ -148,6 +153,42 @@ export class ApplicationDetail {
       return;
     }
     this.save(current.id, { status }, `Marked as ${status}.`);
+  }
+
+  /** The open panel under the cards. Null until picked: it opens on what was sent, or on the fit when nothing was. */
+  readonly tab = signal<TabKey | null>(null);
+
+  readonly tabList = computed<{ key: TabKey; label: string; badge: string }[]>(() => {
+    const a = this.record();
+    return [
+      { key: 'sent', label: a?.has_pdf ? 'What was sent' : 'Nothing sent', badge: '' },
+      { key: 'fit', label: 'Fit and requirements', badge: a?.gaps.length ? `${a.gaps.length} gaps` : '' },
+      { key: 'notes', label: 'My notes', badge: a?.notes ? '•' : '' },
+      { key: 'email', label: 'Email and answers', badge: a?.artifacts.length ? String(a.artifacts.length) : '' },
+      { key: 'jd', label: 'Job description', badge: '' },
+    ];
+  });
+
+  readonly activeTab = computed<TabKey>(() => this.tab() ?? (this.record()?.has_pdf ? 'sent' : 'fit'));
+
+  /** Arrow keys move between tabs, as a tab list should. */
+  tabKey(event: KeyboardEvent): void {
+    const keys = this.tabList().map((t) => t.key);
+    const at = keys.indexOf(this.activeTab());
+    const next =
+      event.key === 'ArrowRight' ? at + 1 : event.key === 'ArrowLeft' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? keys.length - 1 : null;
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    const key = keys[(next + keys.length) % keys.length];
+    this.tab.set(key);
+    setTimeout(() => document.getElementById(`tab-${key}`)?.focus());
+  }
+
+  /** A child card saved something; keep this page's copy in step without a refetch. */
+  adopt(updated: Application): void {
+    this.local.set(updated);
   }
 
   /** Saves on blur. */

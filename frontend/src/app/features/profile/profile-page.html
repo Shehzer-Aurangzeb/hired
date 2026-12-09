@@ -39,7 +39,7 @@
       <div class="ml-auto flex items-center gap-2">
         <button type="button" class="btn btn-primary" (click)="setTab('ask')">
           <app-icon name="claude" [size]="15" />
-          Ask
+          Update
         </button>
 
         <!-- Less common actions live in this menu. -->
@@ -893,131 +893,151 @@
         </div>
       }
 
-      <!-- ============ Ask ============ -->
+      <!-- ============ Update from a project folder ============ -->
       @case ('ask') {
         <div id="panel-ask" role="tabpanel" class="grid gap-3 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <section class="flex min-h-[26rem] flex-col lg:min-h-[32rem]">
-            @if (!turns().length) {
-              <div class="text-fg-muted mb-3 text-[13px] leading-relaxed">
-                <p class="text-fg mb-1.5 flex items-center gap-1.5 font-medium">
-                  <app-icon name="claude" [size]="15" class="text-claude" />
-                  Describe a change and check the diff.
-                </p>
-                <p>Nothing is saved until you confirm, and every save can be undone from History.</p>
-                <p class="text-fg-subtle mt-2.5 mb-1 text-[11px] tracking-wide uppercase">Try</p>
-                @for (example of askExamples(); track example) {
-                  <button
-                    type="button"
-                    class="border-line hover:border-ink/30 mb-1.5 block w-full cursor-pointer rounded-card border px-2.5 py-2 text-left text-[12px] transition-colors"
-                    (click)="draft.set(example); send()"
-                  >
-                    {{ example }}
-                  </button>
-                }
-              </div>
+          <section class="flex flex-col">
+            <div class="text-fg-muted mb-3 text-[13px] leading-relaxed">
+              <p class="text-fg mb-1.5 flex items-center gap-1.5 font-medium">
+                <app-icon name="claude" [size]="15" class="text-claude" />
+                Update from a project.
+              </p>
+              <p>
+                Pick a folder on this Mac or paste a public GitHub link, and say what it is.
+                Claude Code reads it and proposes edits, each with the file, line or commit that
+                proves it. Nothing is saved until you confirm, and every save can be undone from
+                History. The rules are <code class="mono">prompts/profile.md</code>.
+              </p>
+            </div>
+
+            <label class="text-fg-subtle mb-1 text-[11px] tracking-wide uppercase" for="folder-input">
+              Folder or GitHub link
+            </label>
+            <div class="flex gap-1.5">
+              <input
+                id="folder-input"
+                type="text"
+                class="field min-w-0 flex-1 !text-[13px]"
+                placeholder="~/code/my-project or https://github.com/owner/repo"
+                [value]="folder()"
+                (input)="folder.set($any($event.target).value)"
+                [disabled]="asking() || !!pending()"
+              />
+              <button type="button" class="btn" [disabled]="asking() || picking() || !!pending()" (click)="pickFolder()">
+                {{ picking() ? 'Choosing…' : 'Choose folder…' }}
+              </button>
+            </div>
+
+            @for (said of notes(); track $index) {
+              <p class="bg-surface border-line rounded-card mt-2 border px-3 py-1.5 text-[12px]">
+                <span class="text-fg-subtle mr-1">You:</span>{{ said }}
+              </p>
             }
 
-            <div class="min-h-0 flex-1 overflow-y-auto">
-              @for (turn of turns(); track $index) {
-                <div
-                  class="rounded-card mb-2 px-3 py-2 text-[13px] leading-relaxed"
-                  [class]="
-                    turn.role === 'you'
-                      ? 'bg-surface text-fg'
-                      : 'bg-claude/8 border-claude/25 text-fg border'
-                  "
-                >
-                  <span
-                    class="mb-0.5 block text-[10px] font-semibold tracking-wide uppercase"
-                    [class]="turn.role === 'you' ? 'text-fg-subtle' : 'text-claude'"
-                  >
-                    {{ turn.role === 'you' ? 'You' : 'hired' }}
-                  </span>
-                  {{ turn.text }}
-                </div>
-              }
-
-              @if (pending(); as reply) {
-                @for (question of reply.questions; track question) {
-                  <p class="border-warn/50 bg-warn-soft text-warn rounded-card mb-2 border px-3 py-2 text-[12px]">
-                    {{ question }}
-                  </p>
-                }
-                @for (why of reply.refused; track why) {
-                  <p class="border-danger/40 bg-danger-soft text-danger rounded-card mb-2 flex items-start gap-2 border px-3 py-2 text-[12px]">
-                    <app-icon name="ban" [size]="14" class="mt-0.5 shrink-0" />
-                    {{ why }}
-                  </p>
-                }
-              }
-
-              @if (askError()) {
-                <p class="border-danger/50 bg-danger-soft text-danger rounded-card mb-2 border px-3 py-2 text-[12px]" role="alert">
-                  {{ askError() }}
-                </p>
-              }
-            </div>
-
-            <div class="mt-2.5">
-              <label class="sr-only" for="ask-input">
-                {{ turns().length ? 'Correct it, or add more' : 'Describe what changed' }}
-              </label>
-              <div
-                class="border-line-strong/50 bg-raised focus-within:border-claude/60 focus-within:ring-claude/15 rounded-card flex items-end gap-1 border p-1.5 transition-colors focus-within:ring-2"
-              >
-                <textarea
-                  id="ask-input"
-                  rows="2"
-                  class="text-fg placeholder:text-fg-subtle max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-1.5 text-[13px] leading-relaxed outline-none"
-                  [placeholder]="turns().length ? 'Correct it, or add more' : askPlaceholder()"
-                  [value]="draft()"
-                  (input)="draft.set($any($event.target).value)"
-                  (keydown.enter)="$event.preventDefault(); send()"
-                  [disabled]="asking()"
-                ></textarea>
-                <button
-                  type="button"
-                  class="bg-claude hover:bg-claude-hover text-ink-fg flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-                  [disabled]="!canAsk()"
-                  (click)="send()"
-                  [attr.aria-label]="asking() ? 'Thinking' : 'Send'"
-                >
+            <label class="text-fg-subtle mt-3 mb-1 text-[11px] tracking-wide uppercase" for="note-input">
+              {{ pending() ? 'What should change?' : 'What is it? (optional)' }}
+            </label>
+            <textarea
+              id="note-input"
+              rows="3"
+              class="field !text-[13px]"
+              [placeholder]="pending()
+                ? 'The payments bullet is wrong: I only built the webhook part.'
+                : 'New personal project. Or: the Dedicate app already in my profile; I added payments since.'"
+              [value]="note()"
+              (input)="note.set($any($event.target).value)"
+              (keydown.meta.enter)="pending() ? revise() : propose()"
+              [disabled]="asking()"
+            ></textarea>
+            <div class="mt-2 flex gap-1.5">
+              @if (pending()) {
+                <button type="button" class="btn btn-primary" [disabled]="!canRevise()" (click)="revise()">
                   @if (asking()) {
-                    <app-icon name="refresh" [size]="16" class="animate-spin" />
+                    <app-icon name="refresh" [size]="15" class="animate-spin" />
+                    Revising
                   } @else {
-                    <app-icon name="arrow-left" [size]="16" class="rotate-180" />
+                    Revise
                   }
                 </button>
-              </div>
-              <div class="mt-1.5 flex items-center gap-2">
-                <p class="text-fg-subtle text-[11px]">Enter to send</p>
-                @if (turns().length) {
-                  <button type="button" class="btn btn-ghost ml-auto !px-2 !py-1" (click)="discard()">
-                    Start over
-                  </button>
-                }
-              </div>
+                <button type="button" class="btn btn-ghost" [disabled]="asking()" (click)="discard()">Start over</button>
+              } @else {
+                <button type="button" class="btn btn-primary" [disabled]="!canAsk()" (click)="propose()">
+                  @if (asking()) {
+                    <app-icon name="refresh" [size]="15" class="animate-spin" />
+                    Reading
+                  } @else {
+                    Propose
+                  }
+                </button>
+              }
             </div>
+            @if (asking()) {
+              <p class="text-fg-subtle mt-2 text-[12px]">
+                {{ isRepo() ? 'This copies the repository, then reads it.' : 'This reads the whole folder.' }}
+                It can take a few minutes.
+              </p>
+            }
+
+            @if (askError()) {
+              <p class="border-danger/50 bg-danger-soft text-danger rounded-card mt-3 border px-3 py-2 text-[12px]" role="alert">
+                {{ askError() }}
+              </p>
+            }
+
+            @if (pending(); as proposal) {
+              <div class="bg-claude/8 border-claude/25 rounded-card mt-3 border px-3 py-2 text-[13px] leading-relaxed">
+                <span class="text-claude mb-0.5 block text-[10px] font-semibold tracking-wide uppercase">
+                  {{ proposal.model }}
+                </span>
+                {{ proposal.summary }}
+              </div>
+              <p class="text-fg-subtle mt-4 mb-1.5 text-[11px] tracking-wide uppercase">
+                {{ proposal.edits.length }} {{ proposal.edits.length === 1 ? 'edit' : 'edits' }}, with proof
+              </p>
+              <ol class="grid gap-2">
+                @for (edit of proposal.edits; track $index) {
+                  <li class="border-line bg-surface/60 rounded-card min-w-0 border px-3 py-2.5">
+                    <div class="flex items-start gap-2">
+                      <span class="bg-claude/12 text-claude mt-px grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold">
+                        {{ $index + 1 }}
+                      </span>
+                      <p class="min-w-0 text-[12px] leading-snug">
+                        @let parts = crumbs(edit.section, $index);
+                        @if (parts.path) {
+                          <span class="text-fg-subtle block truncate text-[11px]" [title]="edit.section">{{ parts.path }}</span>
+                        }
+                        <span class="font-medium">{{ parts.last }}</span>
+                      </p>
+                    </div>
+                    <ul class="mt-2 grid gap-1 pl-7">
+                      @for (item of edit.evidence; track $index) {
+                        @let p = proof(item);
+                        <li class="flex min-w-0 items-start gap-1.5 text-[11px]" [title]="item">
+                          <span class="border-line text-fg-subtle mt-px shrink-0 rounded border px-1 text-[9px] font-medium tracking-wide uppercase">
+                            {{ p.kind }}
+                          </span>
+                          <span class="min-w-0 leading-snug">
+                            <span class="mono text-fg break-all">{{ p.main }}</span>
+                            @if (p.sub) {
+                              <span class="mono text-fg-subtle block break-all text-[10px]">{{ p.sub }}</span>
+                            }
+                          </span>
+                        </li>
+                      }
+                    </ul>
+                  </li>
+                }
+              </ol>
+            }
           </section>
 
           <section class="min-w-0">
-            @if (pending()?.text; as proposed) {
+            @if (pending(); as proposal) {
               <div class="panel">
                 <header class="border-line bg-surface/60 flex flex-wrap items-center gap-2 border-b px-3 py-2">
                   <p class="text-[12px] font-medium">What would change</p>
-                  <span class="stat-chip bg-accent-soft text-accent !py-0.5">
-                    +{{ pending()!.added }}
-                  </span>
-                  <span class="stat-chip bg-danger-soft text-danger !py-0.5">
-                    -{{ pending()!.removed }}
-                  </span>
-                  <button
-                    type="button"
-                    class="btn btn-ghost ml-auto !px-2 !py-1"
-                    [attr.aria-pressed]="correcting()"
-                    (click)="correcting.set(!correcting())"
-                  >
-                    {{ correcting() ? 'Hide fields' : 'Edit fields' }}
+                  <button type="button" class="btn btn-ghost ml-auto !px-2 !py-1" (click)="discard()">
+                    Discard
                   </button>
                   <button
                     type="button"
@@ -1039,64 +1059,22 @@
                     the other.
                   </p>
                 }
-
-                <!-- Correct a field the model got wrong, rather than asking again. -->
-                @if (correcting()) {
-                  <div class="border-line bg-surface/40 border-b px-3 py-2.5">
-                    @for (change of pending()!.changes; track $index) {
-                      <p class="text-fg-subtle mb-1.5 text-[11px]">{{ change.op }}</p>
-                      <div class="mb-3 grid gap-1.5 last:mb-0 sm:grid-cols-2">
-                        @for (field of fieldsOf(change); track field) {
-                          <label class="flex items-center gap-2 text-[11px]">
-                            <span class="text-fg-subtle w-20 shrink-0">{{ field }}</span>
-                            @if (CHOICES[field]) {
-                              <select
-                                class="select min-w-0 flex-1 !px-2 !py-1 !pr-7 !text-[12px]"
-                                [value]="valueOf(change, field)"
-                                (change)="setField($index, field, $any($event.target).value)"
-                              >
-                                <option value="">—</option>
-                                @for (choice of CHOICES[field]; track choice) {
-                                  <option [value]="choice">{{ choice }}</option>
-                                }
-                              </select>
-                            } @else {
-                              <input
-                                type="text"
-                                class="select min-w-0 flex-1 !px-2 !py-1 !pr-7 !text-[12px]"
-                                [value]="valueOf(change, field)"
-                                (change)="setField($index, field, $any($event.target).value)"
-                              />
-                            }
-                          </label>
-                        }
-                      </div>
-                    }
-                    <p class="text-fg-subtle text-[11px]">
-                      @if (recomputing()) {
-                        Re-checking…
-                      } @else {
-                        Edited values are yours, so they are kept as typed. The diff updates as
-                        you go.
-                      }
-                    </p>
-                  </div>
-                }
                 <pre
-                  class="mono max-h-[28rem] overflow-auto px-3 py-2 text-[11px] leading-relaxed"
+                  class="mono max-h-[36rem] overflow-auto px-0 py-2 text-[11px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
                   role="region"
                   aria-label="Proposed changes, line by line"
                 ><!--
-             -->@for (line of pending()!.diff; track $index) {<!--
+             -->@for (line of proposal.diff; track $index) {<!--
                --><div
                     [class]="
-                      line.op === '+'
-                        ? 'bg-accent-soft text-accent'
+                      'border-l-2 py-px pr-3 pl-[calc(0.75rem-2px)] ' +
+                      (line.op === '+'
+                        ? 'bg-accent-soft text-accent border-accent'
                         : line.op === '-'
-                          ? 'bg-danger-soft text-danger'
+                          ? 'bg-danger-soft text-danger border-danger'
                           : line.op === '@'
-                            ? 'border-line text-fg-subtle my-1.5 border-t pt-1.5'
-                            : 'text-fg-muted'
+                            ? 'border-line text-fg-subtle mt-2 mb-1 border-transparent border-t pt-1.5 first:mt-0 first:border-t-0'
+                            : 'text-fg-muted border-transparent')
                     "
                   >{{ line.text }}</div><!--
              -->}</pre>

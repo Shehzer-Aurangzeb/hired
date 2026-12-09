@@ -5,9 +5,7 @@ import { Observable, catchError, map, of, shareReplay, tap } from 'rxjs';
 import { API } from './api';
 import { AuthService } from './auth.service';
 import {
-  AskChange,
-  AskReply,
-  AskTurn,
+  ProfileProposal,
   Profile,
   ProfileDiff,
   ProfileSource,
@@ -79,14 +77,22 @@ export class ProfileService {
       .pipe(tap(() => this.landed()));
   }
 
-  /** Returns a proposed change. Saves nothing; confirming calls save(). */
-  ask(message: string, history: AskTurn[], pending: AskChange[]): Observable<AskReply> {
-    return this.http.post<AskReply>(`${API}/api/profile/ask`, { message, history, pending });
+  /**
+   * Evidence-backed edits from a folder or a public GitHub repo. Nothing is
+   * saved. `notes` are the person's messages, oldest first; `last` is the
+   * proposal being revised.
+   */
+  propose(source: string, notes: string[], last?: ProfileProposal): Observable<ProfileProposal> {
+    return this.http.post<ProfileProposal>(`${API}/api/profile/propose`, {
+      source,
+      notes,
+      last: last ? { summary: last.summary, edits: last.edits } : null,
+    });
   }
 
-  /** Re-apply a proposal the person corrected. Same guards, no model call. */
-  editChanges(changes: AskChange[]): Observable<AskReply> {
-    return this.http.post<AskReply>(`${API}/api/profile/ask/edit`, { changes });
+  /** Opens the macOS folder picker on the server's Mac. "" when cancelled. */
+  pickFolder(): Observable<{ folder: string }> {
+    return this.http.post<{ folder: string }>(`${API}/api/profile/pick-folder`, {});
   }
 
   /** Newest first; the first is current. */

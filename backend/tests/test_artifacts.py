@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from app import artifacts, auth
+from app import artifacts, auth, providers
 from app.db import get_session
 from app.profile_parser import parse_text
 from app.profile_template import DEFAULT_TEMPLATE
@@ -71,15 +71,32 @@ def make_row(client, **over):
     return client.post("/api/applications", json=body).json()["id"]
 
 
-def written(monkeypatch, reply=None):
+class FakeProvider(providers.Provider):
+    """Stands in for the chosen provider and keeps every prompt it was given."""
+
+    name = "fake"
+    label = "Fake"
+
+    def __init__(self, replies):
+        super().__init__("fake-1")
+        self.replies, self.prompts = list(replies), []
+
+    def run(self, prompt, schema, read_dir=None):
+        self.prompts.append(prompt)
+        return self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+
+
+def written(monkeypatch, reply=None, *more):
     """Stand in for the model and keep the prompt it was given."""
-    seen = {}
+    fake = FakeProvider([reply or {"subject": "Front-End Developer", "body": "A plain sentence."}, *more])
+    monkeypatch.setattr(providers, "current", lambda session: fake)
 
-    def fake(prompt, schema, turns=None, local="never", good=None):
-        seen["prompt"] = prompt
-        return reply or {"subject": "Front-End Developer", "body": "A plain sentence."}
+    class Seen(dict):
+        def __getitem__(self, key):
+            return fake.prompts[-1] if key == "prompt" else dict.__getitem__(self, key)
 
-    monkeypatch.setattr(artifacts, "generate_json", fake)
+    seen = Seen()
+    seen["fake"] = fake
     return seen
 
 
@@ -105,7 +122,7 @@ def test_the_prompt_carries_the_evidence_and_the_posting(client, monkeypatch):
 
 
 def test_the_strongest_evidence_leads_and_the_rest_is_left_out(client, monkeypatch):
-    """Three at most, most relevant first. A recruiter skims and a form counts characters."""
+    """Three at most, in the order the CV step ranked them. A recruiter skims."""
     save_profile(client)
     seen = written(monkeypatch)
     row = make_row(
@@ -122,8 +139,8 @@ def test_the_strongest_evidence_leads_and_the_rest_is_left_out(client, monkeypat
     listed = seen["prompt"].split("IN THEIR OWN WORDS:")[1].split("\n\n")[0]
 
     assert listed.count("\n- ") == artifacts.MOST_BULLETS
-    assert "React and TypeScript design system" in listed
-    assert "offsite" not in listed, "the least relevant bullet should be dropped"
+    assert "deployment runbook" in listed
+    assert "React migration" not in listed, "the fourth bullet should be dropped"
 
 
 def test_an_answer_needs_its_question(client, monkeypatch):
@@ -296,19 +313,9 @@ def test_an_answer_is_told_what_the_company_said_about_itself(client, monkeypatc
     assert "WHAT THE COMPANY SAYS ABOUT ITSELF" not in seen["prompt"]
 
 
-def test_a_rewrite_sends_the_draft_as_its_own_turn(client, monkeypatch):
-    """
-    A model treats what it said itself as its own and quoted text as background
-    reading, so the draft goes back as a turn rather than inside the prompt.
-    """
+def test_a_rewrite_carries_the_draft_and_the_change(client, monkeypatch):
     save_profile(client)
-    seen = {}
-
-    def fake(prompt, schema, turns=None, local="never", good=None):
-        seen["prompt"], seen["turns"] = prompt, turns
-        return {"subject": "s", "body": "Shorter."}
-
-    monkeypatch.setattr(artifacts, "generate_json", fake)
+    seen = written(monkeypatch, {"subject": "s", "body": "Shorter."})
     row = make_row(client)
 
     client.post(
@@ -316,25 +323,27 @@ def test_a_rewrite_sends_the_draft_as_its_own_turn(client, monkeypatch):
         json={"kind": "email", "draft": "A long first attempt.", "change": "Make it shorter."},
     )
 
-    assert seen["turns"] == [
-        ("model", "A long first attempt."),
-        ("user", "Make it shorter.\n\nWrite it again."),
-    ]
-    assert "A long first attempt." not in seen["prompt"]
+    assert "YOUR LAST DRAFT:\nA long first attempt." in seen["prompt"]
+    assert "WHAT TO CHANGE:\nMake it shorter." in seen["prompt"]
 
 
-def test_a_first_draft_has_no_turns(client, monkeypatch):
+def test_a_first_draft_carries_no_draft(client, monkeypatch):
     save_profile(client)
-    seen = {}
-
-    def fake(prompt, schema, turns=None, local="never", good=None):
-        seen["turns"] = turns
-        return {"subject": "s", "body": "A first go."}
-
-    monkeypatch.setattr(artifacts, "generate_json", fake)
+    seen = written(monkeypatch, {"subject": "s", "body": "A first go."})
     row = make_row(client)
     client.post(f"/api/applications/{row}/artifacts", json={"kind": "email"})
-    assert seen["turns"] is None
+    assert "YOUR LAST DRAFT" not in seen["prompt"]
+
+
+def test_an_empty_body_is_asked_for_again_then_refused(client, monkeypatch):
+    save_profile(client)
+    seen = written(monkeypatch, {"subject": "s", "body": ""})
+    row = make_row(client)
+    response = client.post(f"/api/applications/{row}/artifacts", json={"kind": "email"})
+    assert response.status_code == 502
+    assert len(seen["fake"].prompts) == 2
+    assert "body is empty" in seen["fake"].prompts[1]
+    assert client.get(f"/api/applications/{row}").json()["artifacts"] == []
 
 
 def test_the_company_line_is_found_rather_than_sliced_off_the_front():
@@ -380,7 +389,6 @@ def test_the_year_figure_comes_from_the_profile_not_this_file(client, monkeypatc
     Hard-coding "3.5 years" in a prompt makes a second source of truth that
     still says 3.5 the year it is four. His own summary carries the number.
     """
-    import app.artifacts as module
 
     save_profile(client)
     seen = written(monkeypatch)
@@ -389,4 +397,6 @@ def test_the_year_figure_comes_from_the_profile_not_this_file(client, monkeypatc
     client.post(f"/api/applications/{row}/artifacts", json={"kind": "email"})
 
     assert "3.5+ years in React" in seen["prompt"]
-    assert "3.5" not in module.VOICE.replace("3.5 years in,", "")  # only the example
+    from app.tasks import prompt
+
+    assert "3.5" not in prompt("voice").replace("3.5 years in,", "")  # only the example
