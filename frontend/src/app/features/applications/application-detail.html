@@ -1,9 +1,4 @@
 <div class="mx-auto max-w-6xl p-4">
-  <a routerLink="/applications" class="btn btn-ghost mb-3 !px-2">
-    <app-icon name="arrow-left" [size]="15" />
-    Applications
-  </a>
-
   @if (record() === undefined) {
     <div class="card space-y-3 p-4" aria-busy="true">
       <div class="bg-surface h-6 w-56 animate-pulse rounded"></div>
@@ -11,17 +6,16 @@
       <div class="bg-surface h-3 w-3/4 animate-pulse rounded"></div>
     </div>
   } @else if (record(); as application) {
-    <header class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+    <header class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <a routerLink="/applications" class="btn btn-ghost !min-h-0 !px-1.5 !py-1.5" title="Back to applications" aria-label="Back to applications">
+        <app-icon name="arrow-left" [size]="16" />
+      </a>
       <div class="min-w-0">
-        <h1 class="flex items-center gap-2 text-xl font-semibold tracking-tight">
-          <span
-            class="size-2.5 shrink-0 rounded-full"
-            [style.background]="segmentColor()"
-            aria-hidden="true"
-          ></span>
+        <h1 class="flex items-center gap-2 text-lg leading-tight font-semibold tracking-tight">
+          <span class="size-2.5 shrink-0 rounded-full" [style.background]="segmentColor()" aria-hidden="true"></span>
           {{ application.company }}
         </h1>
-        <p class="text-fg-muted mt-0.5 text-[13px]">
+        <p class="text-fg-muted text-[12px] leading-snug">
           {{ application.role }}
           @if (application.source) {
             · via {{ application.source }}
@@ -29,110 +23,52 @@
           @if (application.title_variant) {
             · <span class="mono">{{ application.title_variant }}</span> variant
           }
-          @if (application.fit_model) {
-            ·
-            <span class="mono text-fg-subtle" title="The model that read the posting and scored it."
-              >scored by {{ application.fit_model }}</span
-            >
-          }
-          @if (application.model) {
-            ·
-            <span
-              class="mono"
-              [class]="application.model.startsWith('gemini') ? 'text-fg-subtle' : 'text-warn'"
-              title="The model that chose these bullets."
-              >CV by {{ application.model }}</span
-            >
-          }
         </p>
       </div>
 
-      <div class="ml-auto flex gap-2">
+      <div class="ml-auto flex items-center gap-1.5">
         @if (application.has_pdf) {
-          <button type="button" class="btn btn-primary" (click)="openPdf(pdfDialog)">
-            <app-icon name="file-text" [size]="15" />
-            View PDF
+          <button type="button" class="btn btn-primary !min-h-0 !px-2.5 !py-1.5 text-[12px]" (click)="openPdf(pdfDialog)">
+            <app-icon name="file-text" [size]="14" />
+            CV
           </button>
           <a
             [href]="pdfUrl(application.id)"
             [attr.download]="application.filename"
-            class="btn btn-outline !px-2.5"
+            class="btn btn-outline !min-h-0 !px-2 !py-1.5"
             title="Download the file"
             aria-label="Download the PDF"
           >
-            <app-icon name="download" [size]="15" />
+            <app-icon name="download" [size]="14" />
           </a>
           <!-- Temporary: remove with POST /api/reexport. -->
           <button
             type="button"
-            class="btn btn-outline"
+            class="btn btn-outline !min-h-0 !px-2 !py-1.5"
             [disabled]="rebuilding()"
             (click)="reexport(application)"
-            title="Print this CV again from the current template"
+            title="Re-export: print this CV again from the current template"
+            aria-label="Re-export the PDF"
           >
-            <app-icon name="refresh" [size]="15" [class]="rebuilding() ? 'animate-spin' : ''" />
-            Re-export
+            <app-icon name="refresh" [size]="14" [class]="rebuilding() ? 'animate-spin' : ''" />
           </button>
         } @else {
           <span class="chip">No CV generated</span>
         }
         <button
           type="button"
-          class="btn btn-ghost hover:text-danger !px-2.5"
+          class="btn btn-ghost hover:text-danger !min-h-0 !px-2 !py-1.5"
           [disabled]="deleting()"
           (click)="remove(application)"
           title="Delete this application"
           aria-label="Delete this application"
         >
-          <app-icon name="x" [size]="15" />
+          <app-icon name="x" [size]="14" />
         </button>
       </div>
     </header>
 
-    <div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <div class="stat-lg" title="The selector's judgement of the match when this was generated.">
-        <p class="stat-value" [class]="scoreTone(application.fit_score)">
-          {{ application.fit_score }}<span class="text-fg-subtle text-sm font-normal">/10</span>
-        </p>
-        <p class="stat-label">Fit score</p>
-      </div>
-      <div class="stat-lg" title="Required skills from the posting that a bullet on the page named.">
-        <p class="stat-value" [class]="backed().hit === backed().total ? 'text-accent' : 'text-warn'">
-          {{ backed().hit }}<span class="text-fg-subtle text-sm font-normal">/{{ backed().total }}</span>
-        </p>
-        <p class="stat-label">Requirements backed</p>
-      </div>
-      <div class="stat-lg">
-        <p class="stat-value text-fg">{{ application.selected_bullets.length }}</p>
-        <p class="stat-label">Bullets sent</p>
-      </div>
-      <div
-        class="stat-lg"
-        [class]="ghosted() ? 'border-warn/50 bg-warn-soft' : ''"
-        [title]="application.applied_at ? 'Days since it was sent.' : 'Not sent yet.'"
-      >
-        <p class="stat-value" [class]="ghosted() ? 'text-warn' : 'text-fg'">
-          {{ daysOut() === null ? '—' : daysOut() }}
-        </p>
-        <p class="stat-label flex items-center gap-1">
-          @if (ghosted()) {
-            <app-icon name="alert" [size]="11" class="text-warn" />
-          }
-          Days out
-        </p>
-      </div>
-    </div>
-
-    <section class="card mb-4 overflow-hidden">
-      <header class="card-head">
-        <h2 class="section-title">Status</h2>
-        @if (application.applied_at) {
-          <span class="text-fg-subtle ml-auto text-[11px]" [title]="application.applied_at.slice(0, 10)">
-            Applied {{ ago(application.applied_at) }}
-          </span>
-        }
-      </header>
-
+    <section class="card mb-3 overflow-hidden">
       <div class="flex flex-wrap items-center gap-2 p-3.5">
         <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Move through the pipeline">
           @for (status of track; track status; let i = $index) {
@@ -199,9 +135,81 @@
           </button>
         </div>
       </div>
+
+      <div class="border-line bg-surface/50 flex flex-wrap items-center gap-x-6 gap-y-2 border-t px-3.5 py-3">
+        <span title="The selector's judgement of the match when this was generated.">
+          <span class="text-fg-muted text-[12px] tracking-wide uppercase">Fit</span>
+          <b class="tabular ml-1.5 text-[20px] leading-none" [class]="scoreTone(application.fit_score)">{{ application.fit_score }}<span class="text-fg-subtle text-[13px] font-medium">/10</span></b>
+        </span>
+        <span title="Required skills from the posting that a bullet on the page named.">
+          <span class="text-fg-muted text-[12px] tracking-wide uppercase">Requirements backed</span>
+          <b class="tabular ml-1.5 text-[20px] leading-none" [class]="backed().hit === backed().total ? 'text-accent' : 'text-warn'">{{ backed().hit }}<span class="text-fg-subtle text-[13px] font-medium">/{{ backed().total }}</span></b>
+        </span>
+        <span>
+          <span class="text-fg-muted text-[12px] tracking-wide uppercase">Bullets sent</span>
+          <b class="tabular ml-1.5 text-[20px] leading-none">{{ application.selected_bullets.length }}</b>
+        </span>
+        <span [class]="ghosted() ? 'text-warn font-medium' : ''" [title]="application.applied_at ? 'Days since it was sent.' : 'Not sent yet.'">
+          @if (ghosted()) {
+            <app-icon name="alert" [size]="12" class="mr-0.5 inline align-[-1px]" />
+          }
+          <span [class]="ghosted() ? 'text-[12px] tracking-wide uppercase' : 'text-fg-muted text-[12px] tracking-wide uppercase'">Days out</span>
+          <b class="tabular ml-1.5 text-[20px] leading-none">{{ daysOut() === null ? '—' : daysOut() }}</b>
+        </span>
+
+        <span class="ml-auto flex flex-wrap items-center gap-1.5">
+          @if (application.fit_model) {
+            <span class="chip border-line-strong bg-raised text-fg text-[12px]" title="What read the posting and scored it.">
+              <app-icon [name]="engineIcon(application.fit_provider)" [size]="13" />
+              <span class="text-fg-muted">Fit</span>
+              {{ describe(application.fit_provider, application.fit_model) }}
+            </span>
+          }
+          @if (application.model) {
+            <span class="chip border-line-strong bg-raised text-fg text-[12px]" title="What chose the bullets on the CV.">
+              <app-icon [name]="engineIcon(application.cv_provider)" [size]="13" />
+              <span class="text-fg-muted">CV</span>
+              {{ describe(application.cv_provider, application.model) }}
+            </span>
+          }
+          @if (application.applied_at) {
+            <span class="text-fg-subtle text-[12px]" [title]="application.applied_at.slice(0, 10)">Applied {{ ago(application.applied_at) }}</span>
+          }
+        </span>
+      </div>
     </section>
 
-    <div class="grid gap-3 lg:grid-cols-2 lg:items-start">
+    <!-- What matters after applying: the posting's facts and the people messaged, side by side. -->
+    <div class="mb-3 grid gap-3 lg:grid-cols-5 lg:items-start">
+      <app-posting-info class="block lg:col-span-3" [application]="application" (updated)="adopt($event)" />
+      <app-outreach-panel class="block lg:col-span-2" [application]="application" (updated)="adopt($event)" />
+    </div>
+
+    <!-- Heavy, rarely-needed-at-once material: one panel at a time, so the page stays short. -->
+    <div class="mb-3 flex gap-1 overflow-x-auto border-b border-line" role="tablist" aria-label="More about this application" (keydown)="tabKey($event)">
+      @for (t of tabList(); track t.key) {
+        <button
+          type="button"
+          role="tab"
+          [id]="'tab-' + t.key"
+          [attr.aria-selected]="activeTab() === t.key"
+          [attr.aria-controls]="'panel-' + t.key"
+          [tabindex]="activeTab() === t.key ? 0 : -1"
+          class="-mb-px cursor-pointer border-b-2 px-3 py-2 text-[13px] whitespace-nowrap transition-colors duration-150"
+          [class]="activeTab() === t.key ? 'border-ink text-fg font-semibold' : 'text-fg-muted hover:text-fg border-transparent'"
+          (click)="tab.set(t.key)"
+        >
+          {{ t.label }}
+          @if (t.badge) {
+            <span class="chip bg-surface ml-1 !px-1.5 !py-0 text-[10px]">{{ t.badge }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    @switch (activeTab()) {
+      @case ('sent') {
+        <div id="panel-sent" role="tabpanel" aria-labelledby="tab-sent">
       <section class="card overflow-hidden">
         <header class="card-head">
           <h2 class="section-title shrink-0">
@@ -249,8 +257,10 @@
           }
         </div>
       </section>
-
-      <div class="flex flex-col gap-3">
+        </div>
+      }
+      @case ('fit') {
+        <div id="panel-fit" role="tabpanel" aria-labelledby="tab-fit" class="grid gap-3 lg:grid-cols-2 lg:items-start">
         <section class="card overflow-hidden">
           <header class="card-head">
             <h2 class="section-title">What they asked for</h2>
@@ -321,13 +331,26 @@
             </p>
           </div>
         </section>
-
         <section class="card overflow-hidden">
           <header class="card-head">
             <h2 class="section-title">Why this score</h2>
           </header>
           <div class="p-3.5">
             <p class="text-[13px] leading-relaxed">{{ application.fit_reasoning }}</p>
+            @if (application.fit_json.met?.length) {
+              <ul class="mt-2.5 flex flex-col gap-1">
+                @for (item of application.fit_json.met; track item.requirement) {
+                  <li class="text-[12px]">
+                    <app-icon name="check" [size]="12" class="text-accent mr-1 align-[-1px]" />
+                    <span class="font-medium">{{ item.requirement }}</span>
+                    <span class="text-fg-subtle">
+                      · <span class="mono" title="Line in your master profile">L{{ item.line }}</span>
+                      “{{ item.evidence }}”
+                    </span>
+                  </li>
+                }
+              </ul>
+            }
             @if (application.gaps.length) {
               <p class="mt-2.5 flex flex-wrap items-center gap-1.5">
                 <span class="text-fg-muted text-[11px] font-medium">Gaps</span>
@@ -338,10 +361,13 @@
             }
           </div>
         </section>
-
+        </div>
+      }
+      @case ('notes') {
+        <div id="panel-notes" role="tabpanel" aria-labelledby="tab-notes">
         <section class="card overflow-hidden">
           <header class="card-head">
-            <h2 class="section-title">Notes</h2>
+            <h2 class="section-title">My notes</h2>
             <span class="text-fg-subtle ml-auto text-[11px]">
               @if (saving()) {
                 Saving…
@@ -363,11 +389,12 @@
             ></textarea>
           </div>
         </section>
-      </div>
-    </div>
-
+        </div>
+      }
+      @case ('email') {
+        <div id="panel-email" role="tabpanel" aria-labelledby="tab-email">
     <!-- What the form wants, when it wants text rather than a file. -->
-    <section class="card mt-3 overflow-hidden">
+    <section class="card overflow-hidden">
       <header class="card-head">
         <h2 class="section-title">Email and answers</h2>
         <span class="text-fg-subtle ml-auto text-[11px]">
@@ -417,22 +444,6 @@
               Answer it
             }
           </button>
-          @if (gen.models().length > 1) {
-            <select
-              class="select mono !w-auto !py-1 text-[11px]"
-              [value]="gen.model()"
-              (change)="gen.useModel($any($event.target).value)"
-              [disabled]="!!writing()"
-              aria-label="Model"
-              title="Which model writes it. They differ more here than anywhere
-                     else in the app: the same prompt gave one model five plain
-                     sentences and another a cover letter twice the length."
-            >
-              @for (name of gen.models(); track name) {
-                <option [value]="name">{{ name }}</option>
-              }
-            </select>
-          }
         </div>
 
         @if (draft(); as made) {
@@ -516,8 +527,11 @@
         }
       }
     </section>
-
-    <section class="card mt-3 overflow-hidden">
+        </div>
+      }
+      @case ('jd') {
+        <div id="panel-jd" role="tabpanel" aria-labelledby="tab-jd">
+    <section class="card overflow-hidden">
       <header class="card-head">
         <h2 class="section-title">Job description</h2>
         <span class="text-fg-subtle ml-auto text-[11px]">
@@ -542,6 +556,10 @@
       }
       <pre class="text-fg-muted max-h-96 overflow-y-auto p-3.5 text-[12px] leading-relaxed whitespace-pre-wrap">{{ application.jd_text }}</pre>
     </section>
+        </div>
+      }
+    }
+
 
     <!-- PDF preview, loaded only when opened. -->
     <dialog

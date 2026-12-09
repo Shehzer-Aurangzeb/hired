@@ -41,40 +41,38 @@ What we're looking for
 - Nice to have: GraphQL, Playwright, React Native for our mobile app
 """
 
+# Line numbers are corrected by the fit check, so only the quotes must be real.
 FIT = {
-    "parsed_jd": {
-        "company": "Fernhill",
-        "role": "Senior Front-End Engineer",
-        "seniority": "Senior",
-        "location": "Toronto, ON",
-        "work_mode": "Hybrid",
-        "required_skills": [
-            {"name": "React", "importance": 3},
-            {"name": "TypeScript", "importance": 3},
-            {"name": "Large table virtualisation", "importance": 3},
-            {"name": "React Query or SWR", "importance": 2},
-            {"name": "Design systems", "importance": 2},
-            {"name": "Accessibility", "importance": 2},
-        ],
-        "preferred_skills": [
-            {"name": "GraphQL", "importance": 1},
-            {"name": "Playwright", "importance": 1},
-            {"name": "React Native", "importance": 1},
-        ],
-        "years_required": 5,
-    },
+    "company": "Fernhill",
+    "role": "Senior Front-End Engineer",
+    "location": "Toronto, ON",
+    "work_mode": "Hybrid",
     "score": 8,
-    "reasoning": (
-        "Five years of React and TypeScript at expert level, and the Ledgerline "
-        "virtualisation work is close to exactly what this team describes. The "
-        "design system and accessibility bullets cover the rest of the core list. "
-        "React Native is listed in your gaps, but here it is a nice-to-have."
+    "summary": (
+        "Five years of React and TypeScript, and the Ledgerline virtualisation work "
+        "is close to exactly what this team describes. React Native is listed in your "
+        "gaps, but here it is a nice-to-have."
     ),
-    "gaps": ["React Native, for the mobile app (nice to have, listed in your gaps)"],
+    "met": [
+        {"requirement": "React", "required": True, "line": 98, "evidence": "Rebuilt the invoicing front-end in React and TypeScript"},
+        {"requirement": "TypeScript", "required": True, "line": 98, "evidence": "in React and TypeScript"},
+        {"requirement": "Large table virtualisation", "required": True, "line": 102, "evidence": "Virtualised the transactions table"},
+        {"requirement": "React Query or SWR", "required": True, "line": 110, "evidence": "Moved data fetching to TanStack Query"},
+        {"requirement": "Design systems", "required": True, "line": 171, "evidence": "Built a 40-component React library in Storybook"},
+        {"requirement": "Accessibility", "required": True, "line": 114, "evidence": "Brought the invoice editor to WCAG 2.2 AA"},
+        {"requirement": "GraphQL", "required": False, "line": 140, "evidence": "Built the GraphQL reporting API"},
+        {"requirement": "Playwright", "required": False, "line": 179, "evidence": "Added visual regression tests with Playwright"},
+    ],
+    "gaps": [{"requirement": "React Native", "required": False}],
 }
 
 SELECTION = {
     "title_id": "frontend",
+    "skills": ["React", "TypeScript", "Table virtualisation", "TanStack Query", "Storybook", "Accessibility"],
+    "coverage": [
+        {"requirement": "Large table virtualisation", "bullet_ids": ["ledgerline-virtual"]},
+        {"requirement": "Design systems", "bullet_ids": ["northwind-ds"]},
+    ],
     "sections": [
         {
             "project_id": "ledgerline-app",
@@ -109,20 +107,6 @@ ARTIFACT = {
     ),
 }
 
-ASK = {
-    "reply": "Recorded Redux at working level on Ledgerline and Tidepool.",
-    "questions": [],
-    "changes": [
-        {
-            "op": "add_skill_evidence",
-            "target": "Redux",
-            "level": "working",
-            "context": "professional",
-            "evidence": ["ledgerline-app", "tidepool"],
-        }
-    ],
-}
-
 # (company, role, score, status, days ago, gaps)
 #
 # The four marked with a CV go through the real generate and export path at seed
@@ -144,32 +128,19 @@ HISTORY = [
 
 
 def answer(schema: dict, prompt: str = "") -> dict:
-    """
-    Which canned reply this call wants, told apart by the schema it was given.
-    Each caller owns its own schema, so no flag has to be threaded through.
-    """
+    """Which canned reply a call wants, told apart by the schema it was given."""
     properties = schema.get("properties", {})
-    if "required_skills" in properties:  # reading the posting
-        return FIT["parsed_jd"]
-    if set(properties) == {"reasoning"}:  # the sentences under a counted score
-        return {"reasoning": FIT["reasoning"]}
-    if "title_id" in properties:
-        return {"title_id": SELECTION["title_id"]}
-    if "bullet_ids" in properties:
-        # Asked one project at a time, and the prompt lists that project's ids.
-        return {
-            "bullet_ids": next(
-                (s["bullet_ids"] for s in SELECTION["sections"] if s["bullet_ids"][0] in prompt),
-                [],
-            )
-        }
-    if set(properties) == {"subject", "body"}:  # an email or a form answer
+    if "met" in properties:
+        return FIT
+    if "sections" in properties:
+        return SELECTION
+    if "ids" in properties:  # choosing what a small model reads; never a demo path
+        return {"ids": []}
+    if "body" in properties:  # an email or a form answer
         return ARTIFACT
-    if "op" in properties:
-        return {"op": ASK["changes"][0]["op"], "reply": ASK["reply"], "questions": []}
-    if "changes" in properties:
-        return {"changes": [{k: v for k, v in c.items() if k != "op"} for c in ASK["changes"]]}
-    return FIT
+    if "edits" in properties:
+        return {"summary": "Nothing to change in a demo.", "edits": []}
+    return {"ok": True}
 
 
 def _attach_cv(session, row, profile) -> None:
@@ -179,10 +150,9 @@ def _attach_cv(session, row, profile) -> None:
     by the template and printed by Chromium, so the PDF is the genuine artefact.
     """
     from .generate import _assemble
-    from .models import ParsedJd
     from .render import filename, render_html, to_pdf
 
-    cv, _ = _assemble(profile, SELECTION, None, ParsedJd.model_validate(FIT["parsed_jd"]))
+    cv, _ = _assemble(profile, SELECTION, None)
     pdf, _pages = to_pdf(render_html(profile, cv))
 
     row.pdf = pdf
@@ -196,7 +166,92 @@ def _attach_cv(session, row, profile) -> None:
         for b in s.bullets
     ]
     row.coverage = [item.model_dump() for item in cv.coverage]
+    row.cv_provider, row.model = "claude_code", "claude-sonnet-5-5"
     session.add(row)
+
+
+# What the detail page shows for the application that went out. Invented, like the rest.
+DEMO_INFO = {
+    "posted": "2026-12-01",
+    "seen_on": "LinkedIn, then the Fernhill careers page",
+    "confirmed": "Yes, still open on the company's own board",
+    "recruiter": "Dana Whitfield, Talent Partner",
+    "pay": "CAD 130,000-155,000 a year",
+    "work_mode": "Hybrid, 2 days a week in Toronto",
+    "hours": "Full-time",
+    "years": "5+",
+    "company": "Payments company, about 120 people, Series B",
+    "stack": ["React", "TypeScript", "React Query", "GraphQL", "Playwright"],
+    "interview": [
+        "Recruiter screen, 30 min, video",
+        "Take-home: a data-dense table, about 3 hours",
+        "Pairing session on the take-home, 60 min, with two engineers",
+        "Final round with the head of engineering, 45 min",
+    ],
+    "apply": "Fernhill careers page, then email Dana with the CV",
+    "flags": ["Posting asks for a cover letter in the form"],
+    "angle": "Ledgerline table virtualisation and the TanStack Query move; be honest about React Native.",
+}
+
+DEMO_OUTREACH = [
+    {
+        "id": "a1b2c3d4",
+        "name": "Dana Whitfield",
+        "title": "Talent Partner at Vantage Point",
+        "channel": "linkedin",
+        "link": "https://www.linkedin.com/in/dana-whitfield-demo",
+        "status": "replied",
+        "follow_up_on": None,
+        "notes": "Replied the same day and asked for a good time to talk.",
+        "messages": [
+            {
+                "kind": "connection_note",
+                "text": "Hi Dana, I applied for the Senior Front-End role. I rebuilt a 50,000-row ledger table in React and TypeScript. Would be glad to connect.",
+                "sent_at": "2026-12-02",
+                "from_them": False,
+            },
+            {
+                "kind": "reply",
+                "text": "Thanks for applying. Your table work is close to what the team needs. Are you free Thursday for a short call?",
+                "sent_at": "2026-12-03",
+                "from_them": True,
+            },
+        ],
+        "created_at": "2026-12-02T09:00:00+00:00",
+    },
+    {
+        "id": "e5f6a7b8",
+        "name": "Marcus Hale",
+        "title": "Head of Engineering",
+        "channel": "email",
+        "link": "marcus@vantagepoint.example",
+        "status": "sent",
+        "follow_up_on": "2026-12-09",
+        "notes": "Address from the team page.",
+        "messages": [
+            {
+                "kind": "email",
+                "text": "Hi Marcus, I applied for the Senior Front-End role and wanted to put a face to it. I cut p75 load time by 40% on a 50,000-row ledger table at my last job. Happy to share how if useful.",
+                "sent_at": "2026-12-02",
+                "from_them": False,
+            },
+            {
+                "kind": "follow_up",
+                "text": "Hi Marcus, a short follow-up on my note last week. I can send the profiling write-up if that helps the team.",
+                "sent_at": None,
+                "from_them": False,
+            },
+        ],
+        "created_at": "2026-12-02T09:30:00+00:00",
+    },
+]
+
+
+def _parsed() -> dict:
+    from .fit import parsed
+    from .tasks import FitAnswer
+
+    return parsed(FitAnswer.model_validate(FIT)).model_dump()
 
 
 def seed(engine) -> None:
@@ -224,14 +279,19 @@ def seed(engine) -> None:
                 role=role,
                 source="LinkedIn",
                 jd_text=JD if status in SENT else f"{role} at {company}.",
-                jd_parsed=FIT["parsed_jd"] if status in SENT else {"company": company, "role": role},
+                jd_parsed=_parsed() if status in SENT else {"company": company, "role": role},
+                fit_json=FIT if status in SENT else {},
+                fit_provider="claude_code",
+                fit_model="claude-sonnet-5-5",
                 fit_score=score,
-                fit_reasoning=FIT["reasoning"] if status in SENT else "",
+                fit_reasoning=FIT["summary"] if status in SENT else "",
                 gaps=gaps,
                 status=status,
                 created_at=when,
                 applied_at=when if status not in ("saved", "skipped") else None,
             )
+            if company == "Vantage Point":
+                row.info, row.outreach = DEMO_INFO, DEMO_OUTREACH
             session.add(row)
             # SENT is already "the application went out, whatever route it
             # took". Hand-listing the statuses missed rejected, and you cannot

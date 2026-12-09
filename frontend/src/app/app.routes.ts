@@ -47,6 +47,12 @@ export const routes: Routes = [
       (page: import('./features/profile/profile-page').ProfilePage) => page.confirmLeave(),
     ],
   },
+  {
+    path: 'settings',
+    canActivate: [authGuard, profileGuard],
+    title: 'Settings · hired',
+    loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'generate' },
   { path: '**', redirectTo: 'generate' },
 ];

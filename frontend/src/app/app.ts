@@ -33,5 +33,6 @@ export class App {
     { path: '/generate', label: 'Generate', icon: 'sparkles' },
     { path: '/applications', label: 'Applications', icon: 'file-text' },
     { path: '/profile', label: 'Profile', icon: 'user' },
+    { path: '/settings', label: 'Settings', icon: 'settings' },
   ] as const;
 }

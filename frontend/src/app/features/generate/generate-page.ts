@@ -19,6 +19,7 @@ import { ago } from '../../core/dates';
 import { ApplicationsService } from '../../core/applications.service';
 import { CvSection, GeneratedCv } from '../../core/models';
 import { ProfileService } from '../../core/profile.service';
+import { ProviderService, describe } from '../../core/provider.service';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 import { BulletSelector } from './bullet-selector';
@@ -40,9 +41,11 @@ export class GeneratePage {
   readonly gen = inject(GenerateService);
   readonly profile = inject(ProfileService).profile;
 
+  readonly providers = inject(ProviderService);
+
   constructor() {
-    // What this machine can answer with, so the picker offers only pulled models.
-    this.gen.loadModels();
+    // Which engine will answer, for the chip beside the posting.
+    this.providers.refresh();
   }
 
   readonly editing = signal(false);
@@ -256,8 +259,7 @@ export class GeneratePage {
           this.gen
             .generate({
               jd_text: this.gen.jdText(),
-              parsed_jd: fit.parsed_jd,
-              application_id: row.id,
+                application_id: row.id,
             })
             .pipe(map(() => row)),
         ),
@@ -285,7 +287,6 @@ export class GeneratePage {
         switchMap((created) =>
           this.gen.generate({
             jd_text: this.gen.jdText(),
-            parsed_jd: fit.parsed_jd,
             application_id: created.id,
           }),
         ),
@@ -323,8 +324,10 @@ export class GeneratePage {
         fit_score: fit?.fit.score ?? 0,
         fit_reasoning: fit?.fit.reasoning ?? '',
         gaps: fit?.fit.gaps ?? [],
-        // Saved beside the score, so a number can be read against the model
-        // that produced it rather than guessed at months later.
+        // Saved beside the score, so a number can be read against what
+        // produced it rather than guessed at months later.
+        fit_json: fit?.answer ?? {},
+        fit_provider: fit?.provider ?? '',
         fit_model: fit?.model ?? '',
         status,
       })
@@ -377,7 +380,6 @@ export class GeneratePage {
     this.gen
       .generate({
         jd_text: this.gen.jdText(),
-        parsed_jd: fit.parsed_jd,
       })
       // The exported PDF is now older than what is on screen.
       .subscribe({ next: () => this.exported.set(false), error: () => {} });
@@ -385,8 +387,11 @@ export class GeneratePage {
 
   readonly applied = signal(false);
 
-  /** Named on the page when it is not the model you configured. */
-  readonly servedBy = computed(() => this.gen.result()?.model ?? this.gen.fit()?.model ?? '');
+  /** What chose the bullets on screen. */
+  readonly servedBy = computed(() => {
+    const res = this.gen.result() ?? this.gen.fit();
+    return res ? describe(res.provider, res.model) : '';
+  });
 
   readonly canRegenerate = computed(
     () => !!this.gen.result() && !this.gen.generating() && !this.gen.exporting() && !this.applied(),

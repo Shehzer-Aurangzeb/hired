@@ -93,7 +93,7 @@ def test_demo_mode_refuses_a_real_database(monkeypatch):
     Seeding invented applications over real ones cannot be undone, so the check
     lives in settings rather than only in the launcher, which can be bypassed.
     """
-    from app.settings import Settings, get_settings
+    from app.settings import get_settings
 
     monkeypatch.setenv("HIRED_DEMO", "1")
     monkeypatch.setenv("HIRED_DATABASE_URL", "sqlite:///./hired.db")
@@ -120,19 +120,17 @@ def test_demo_mode_allows_memory(monkeypatch):
         get_settings.cache_clear()
 
 
-def test_demo_answers_without_a_model(monkeypatch):
-    """A demo must not spend a rationed call, and must work with no network."""
-    from app import model
-    from app.settings import Settings
+def test_demo_answers_pass_the_same_checks_as_real_ones():
+    """A demo spends nothing, and its canned answers still validate."""
+    from pathlib import Path
 
-    monkeypatch.setattr(model, "get_settings", lambda: Settings(secret_key="t", demo=True))
+    from app import demo, tasks
+    from app.profile_parser import parse_text
+    from app.providers import Demo
 
-    def explode(*args, **kwargs):
-        raise AssertionError("demo mode reached the network")
-
-    monkeypatch.setattr(model._CLIENT, "post", explode)
-
-    fit = model.generate_json("anything", {"properties": {"parsed_jd": {}}})
-    assert fit["parsed_jd"]["company"] == "Fernhill"
-    cv = model.generate_json("anything", {"properties": {"title_id": {}}})
-    assert cv["title_id"] == "frontend"
+    source = demo.PROFILE.read_text()
+    fit = Demo().run("anything", tasks.FIT_SCHEMA)
+    assert tasks.check_fit(fit, source).company == "Fernhill"
+    cv = Demo().run("anything", tasks.CV_SCHEMA)
+    assert tasks.check_cv(cv, parse_text(source)).title_id == "frontend"
+    assert Path(demo.PROFILE).exists()

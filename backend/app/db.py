@@ -1,10 +1,14 @@
 """Database engine, request session dependency, and SQLite pragmas."""
 
+import os
+import subprocess
+import sys
 from collections.abc import Generator
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends
-from sqlalchemy import event
+from sqlalchemy import event, inspect
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -38,8 +42,38 @@ if sqlite:
 
 
 def init_db() -> None:
-    """create_all, no migrations: a schema change is a hand ALTER TABLE."""
+    """create_all for new tables, then any columns added since the file was made."""
     SQLModel.metadata.create_all(engine)
+    _add_columns()
+
+
+def _add_columns() -> None:
+    """
+    ALTER TABLE for each column in tables.ADDED_COLUMNS the database lacks.
+    A file database is backed up first, with the same tool `hired backup` runs,
+    and a failed backup stops the change.
+    """
+    existing = inspect(engine)
+    missing = [
+        (table, name, kind)
+        for table, columns in tables.ADDED_COLUMNS.items()
+        if existing.has_table(table)
+        for name, kind in columns.items()
+        if name not in {c["name"] for c in existing.get_columns(table)}
+    ]
+    if not missing:
+        return
+    if sqlite and not memory:
+        backend = Path(__file__).resolve().parents[1]
+        subprocess.run(
+            [sys.executable, str(backend / "tools/backup.py")],
+            cwd=backend,
+            env={**os.environ, "HIRED_DATABASE_URL": settings.database_url},
+            check=True,
+        )
+    with engine.begin() as connection:
+        for table, name, kind in missing:
+            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
 
 def get_session() -> Generator[Session, None, None]:

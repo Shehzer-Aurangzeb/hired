@@ -26,7 +26,15 @@ export type IconName =
   | 'upload'
   | 'more'
   | 'copy'
-  | 'claude';
+  | 'claude'
+  | 'ollama'
+  | 'settings'
+  | 'plus'
+  | 'pencil'
+  | 'send'
+  | 'calendar'
+  | 'trash'
+  | 'external';
 
 // Inline Lucide SVGs. Inlining avoids an icon dependency and DomSanitizer.
 @Component({
@@ -47,6 +55,13 @@ export type IconName =
       focusable="false"
     >
       @switch (name()) {
+        @case ('ollama') {
+          <!-- Llama head -->
+          <path d="M8 9V3.5M16 9V3.5" />
+          <path d="M8 9c-1.7 0-3 1.3-3 3v3.5c0 3 2.7 5.5 7 5.5s7-2.5 7-5.5V12c0-1.7-1.3-3-3-3H8Z" />
+          <path d="M9.5 13v1M14.5 13v1" />
+          <path d="M10.5 17.2c.9.6 2.1.6 3 0" />
+        }
         @case ('claude') {
           <!-- Claude burst -->
           <path d="M14.2 12.0L21.6 12.0" />
@@ -61,6 +76,18 @@ export type IconName =
           <path d="M12.0 9.8L12.0 2.4" />
           <path d="M13.1 10.1L16.8 3.7" />
           <path d="M13.9 10.9L20.3 7.2" />
+        }
+        @case ('settings') {
+          <!-- Lucide sliders-horizontal -->
+          <path d="M21 4h-7" />
+          <path d="M10 4H3" />
+          <path d="M21 12h-9" />
+          <path d="M8 12H3" />
+          <path d="M21 20h-5" />
+          <path d="M12 20H3" />
+          <path d="M14 2v4" />
+          <path d="M8 10v4" />
+          <path d="M16 18v4" />
         }
         @case ('sparkles') {
           <path
@@ -118,6 +145,34 @@ export type IconName =
         @case ('copy') {
           <rect x="9" y="9" width="12" height="12" rx="2" />
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        }
+        @case ('plus') {
+          <path d="M5 12h14" />
+          <path d="M12 5v14" />
+        }
+        @case ('pencil') {
+          <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+          <path d="m15 5 4 4" />
+        }
+        @case ('send') {
+          <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
+          <path d="m21.854 2.147-10.94 10.939" />
+        }
+        @case ('calendar') {
+          <path d="M8 2v4" />
+          <path d="M16 2v4" />
+          <rect width="18" height="18" x="3" y="4" rx="2" />
+          <path d="M3 10h18" />
+        }
+        @case ('trash') {
+          <path d="M3 6h18" />
+          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+        }
+        @case ('external') {
+          <path d="M15 3h6v6" />
+          <path d="M10 14 21 3" />
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
         }
         @case ('mail') {
           <rect x="2" y="4" width="20" height="16" rx="2" />

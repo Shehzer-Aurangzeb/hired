@@ -67,11 +67,16 @@ class Application(SQLModel, table=True):
     # Snapshot as printed, not linked to the current profile.
     selected_bullets: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     coverage: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
-    # Which model read the posting and scored it. Saved with the row, so a
-    # score can be compared against the model that produced it later.
+    # The fit as the provider returned it and validation passed it: score,
+    # summary, met (each citing a master.md line) and gaps. fit_score,
+    # fit_reasoning and gaps above are copied from it for the list views.
+    fit_json: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    # Which provider and model scored it, and which chose the CV's bullets.
+    # Saved with the row, so a result says what made it rather than what is
+    # configured today. Rows from before providers existed are blank.
+    fit_provider: str = ""
     fit_model: str = ""
-    # Which model chose these bullets. Stamped at export, so the page you kept
-    # says what made it rather than what is configured today.
+    cv_provider: str = ""
     model: str = ""
 
     # Emails and form answers written for this posting, newest last. On the row
@@ -87,6 +92,38 @@ class Application(SQLModel, table=True):
     applied_at: datetime | None = None
     created_at: datetime = Field(default_factory=now)
     notes: str | None = None
+
+    # The posting's facts in separate fields (posted, pay, stack, interview
+    # stages...), so the page can show them as sections instead of one block of
+    # text. Shape: info.Info. `notes` stays as free text for the person's own.
+    info: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    # The people messaged about this posting, and what was sent to each and
+    # when. On the row, like artifacts: read with their application, never
+    # queried across. Shape: outreach.Contact.
+    outreach: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
+
+
+class AppSetting(SQLModel, table=True):
+    """One row: the provider chosen in Settings and the model it runs."""
+
+    __tablename__ = "app_setting"
+
+    id: int = Field(default=1, primary_key=True)
+    provider: str = "ollama"  # ollama | claude_code
+    model: str = ""
+
+
+# Columns added after a database was first created. create_all never alters an
+# existing table, so init_db adds these, after a backup.
+ADDED_COLUMNS = {
+    "application": {
+        "fit_json": "JSON NOT NULL DEFAULT '{}'",
+        "fit_provider": "VARCHAR NOT NULL DEFAULT ''",
+        "cv_provider": "VARCHAR NOT NULL DEFAULT ''",
+        "info": "JSON NOT NULL DEFAULT '{}'",
+        "outreach": "JSON NOT NULL DEFAULT '[]'",
+    }
+}
 
 
 def current_profile(session) -> "ProfileSource | None":

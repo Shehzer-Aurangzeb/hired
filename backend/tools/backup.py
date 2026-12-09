@@ -37,7 +37,10 @@ def backup(into: Path) -> Path:
     if row:
         (into / f"master-{stamp}.md").write_text(row[0])
 
-    for old in sorted(into.glob("hired-*.db"))[:-KEEP]:
+    # Only this tool's own timestamped files. A bare "hired-*.db" also matched
+    # hand-named backups ("hired-before-…"), which sort after the timestamps,
+    # so the newest backup was pruned the moment it was written.
+    for old in sorted(into.glob("hired-[0-9][0-9][0-9][0-9]-*.db"))[:-KEEP]:
         old.unlink()
         stale = into / old.name.replace("hired-", "master-").replace(".db", ".md")
         stale.unlink(missing_ok=True)

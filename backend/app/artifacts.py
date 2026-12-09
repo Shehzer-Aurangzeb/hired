@@ -15,11 +15,10 @@ import re
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from . import providers, tasks
 from .db import SessionDep
-from .fit import requirements
-from .generate import _check_banned, _relevance
-from .model import choose, generate_json, served
-from .models import Flag, ParsedJd
+from .generate import _check_banned
+from .models import Flag
 from .profile_parser import parse_text
 from .tables import Application, current_profile, now, stamp
 
@@ -62,117 +61,16 @@ SCHEMA = {
     "required": ["subject", "body"],
 }
 
-# Examples beat adjectives: a model matches a sample's register far better than
-# it follows a description of one. These are the candidate's own, from
-# applications he wrote by hand.
-#
-# The facts in them belong to other postings. The rule below says so, because a
-# model handed a good example will otherwise reuse its content.
-VOICE = """HOW THEY WRITE
-
-Plain, like they typed it in one sitting. Never corporate, never polished.
-Short: an answer is two to four sentences, an email three to five. If a
-sentence adds no fact and no personality, it is not in the draft.
-
-Honest and direct. They would rather name a gap than inflate, and naming one
-reads as confident rather than weak. Warm but never eager: no gushing, no
-thanking them for the opportunity, no telling them what their company values.
-
-Never: genuinely, passionate, thrilled, excited to leverage, align with my
-goals, resonates with me. Never three adjectives in a row. Never their own
-mission read back to them in their own words. Never open with a list of stack.
-
-EXAMPLES OF THE VOICE. Match their register, length and rhythm. The facts in
-them are from other applications and are not yours to reuse:
-
-  Q: Why this company?
-  A: Honestly, this is pretty much what I already do. I've worked remotely my
-     whole career, and turning designs into clean, responsive sites that are
-     fast and work across devices is my day to day. So a remote frontend role
-     like this lines up well with what I'm good at.
-
-  Q: Describe a feature you shipped.
-  A: On Stanley Paden, a React Native app I shipped to both stores, I built the
-     push notifications. It registers the device token when the app opens,
-     fires on new content or a manual send from the CMS, and deep-links straight
-     to the right screen when you tap it — so a notification about a new
-     audiobook opens that audiobook, not just the home page.
-
-  Q: The role wants hardware integration, which they have not done.
-  A: Thanks for moving my application forward. I'm really interested in this one
-     — the React Native side and the hardware integration part especially.
-     That's not something I've done before, and it's exactly the kind of thing
-     I'd like to get into. Happy to jump on a call whenever works.
-
-  An email to a recruiter:
-     Hi, thanks for taking a look — CV attached. Quick recap: 3.5 years in,
-     mostly startup work across React, Next.js, React Native and Node/NestJS,
-     and I've shipped a couple of apps to both stores. Open to mid frontend,
-     mobile, or junior full-stack. Let me know if anything looks like a fit."""
-
-
-EMAIL = """You are the candidate. Write the email in the first person, as them,
-applying for this job. The CV is attached, so the email does not repeat it: it
-gives a reason to open it.
-
-Complete sentences in three short paragraphs. Never a list, never semicolons
-strung together, never a summary of a CV.
-
-  Line one: the role, and that the CV is attached. One sentence. Not "I am
-            writing to apply", not "I am writing to express my interest", not
-            "I hope this finds you well". Say what it is and move on.
-  Then: the two or three specifics below, in their own words, numbers included.
-        Those numbers are measured; do not round, soften or drop them.
-  Last:  one plain closing line.
-
-A subject line of under nine words naming the role.
-
-Never write: excited, thrilled, passion, delighted, deeply, truly, dive in,
-leverage, synergy, robust, cutting-edge, innovative, game-changing, dynamic,
-seamless, spearheaded, "proven track record", "hit the ground running",
-"perfect fit", "I am confident that", "I hope this finds you well".
-
-You are given everything there is to say. Add no fact, no company research, no
-flattery, and no claim about what the candidate enjoys or believes. If the gap
-below is named, one honest half-sentence is better than silence; do not
-apologise for it."""
-
-
-ANSWER = """You are the candidate. Answer this application form question in the
-first person, as them.
-
-Answer the question that was asked, in its own terms, and stop. No greeting, no
-sign-off, no restating the question back. Three or four sentences unless the
-question plainly wants more.
-
-- Lead with the answer, not with a wind-up.
-- Support it with the specifics below, in their own words, numbers included.
-  Those numbers are measured; do not round or soften them.
-- A question about wanting the job is answered from two things only: what the
-  company says about itself below, and what the candidate has done. Never
-  describe the company's mission, values or focus in words it did not use, and
-  never claim the candidate admires or believes anything. Naming the work
-  honestly is the answer; inventing a feeling about it is the thing that reads
-  as a machine.
-
-Never write: excited, thrilled, passion, delighted, deeply, truly, dive in,
-leverage, synergy, robust, cutting-edge, innovative, game-changing, dynamic,
-seamless, spearheaded, "proven track record", "hit the ground running",
-"perfect fit", "I am confident that".
-
-You are given everything there is to say. Add no fact and no company research.
-Leave the subject empty."""
+# The voice, the email and the form answer are prompts/voice.md, email.md and
+# answer.md, read by every provider. The voice's examples are the candidate's
+# own, from applications written by hand.
 
 
 class ArtifactIn(BaseModel):
     kind: str
     # Required for an answer, ignored for an email.
     question: str = ""
-    # Which model to write it. Empty means the configured routing.
-    model: str = ""
-    # A draft to rewrite and what to change about it. Sent as real turns rather
-    # than quoted in the prompt: a model treats what it said itself as its own,
-    # and quoted text as background reading.
+    # A draft to rewrite and what to change about it.
     draft: str = ""
     change: str = ""
 
@@ -223,16 +121,14 @@ def facts(row: Application, profile) -> dict:
     """
     What there is to say, worked out rather than asked for.
 
-    Only the bullets that printed: they are the evidence chosen for this posting,
-    already filtered through the claim guard, and already in his own sentences.
+    Only the bullets that printed, in the order the CV step ranked them: they
+    are the evidence chosen for this posting, already in his own sentences.
+    What is covered and what is missing come from the saved fit.
     """
-    jd = ParsedJd.model_validate(row.jd_parsed or {})
-    bullets = sorted(
-        (b for b in row.selected_bullets if (b.get("text") or "").strip()),
-        key=lambda b: -_relevance(b["text"], jd),
-    )[:MOST_BULLETS]
-
-    met, unmet, _score = requirements(profile, jd) if profile else ([], [], 5)
+    bullets = [b for b in row.selected_bullets if (b.get("text") or "").strip()][:MOST_BULLETS]
+    fit = row.fit_json or {}
+    met = [f"{m['requirement']} — {m['evidence']}" for m in fit.get("met") or [] if m.get("required", True)]
+    unmet = [g["requirement"] for g in fit.get("gaps") or [] if g.get("required", True)]
     return {
         # So "why this company" is answered from what the company said about
         # itself. Forbidding the topic did not work: asked why they wanted to
@@ -245,17 +141,16 @@ def facts(row: Application, profile) -> dict:
         "role": row.role,
         "evidence": [b["text"] for b in bullets],
         "covers": met[:6],
-        "gap": (row.gaps or unmet)[:1],
+        "gap": (unmet or row.gaps)[:1],
         # Kept out of the email: see _prompt.
     }
 
 
-def _prompt(kind: str, question: str, known: dict) -> str:
-    head = EMAIL if kind == "email" else ANSWER
+def _prompt(kind: str, question: str, known: dict, draft: str = "", change: str = "") -> str:
     lines = [
-        VOICE,
+        tasks.prompt("voice"),
         "",
-        head,
+        tasks.prompt("email" if kind == "email" else "answer"),
         f"\nCANDIDATE: {known['candidate']}",
         *(
             [f"HOW THEY DESCRIBE THEMSELVES, IN THEIR OWN WORDS:\n{known['summary']}"]
@@ -286,6 +181,9 @@ def _prompt(kind: str, question: str, known: dict) -> str:
         ]
     if kind == "answer":
         lines += [f"\nTHE QUESTION:\n{question}"]
+    if draft and change:
+        lines += [f"\nYOUR LAST DRAFT:\n{draft}", f"\nWHAT TO CHANGE:\n{change}\n\nWrite it again."]
+    lines += ['\nAnswer with JSON only: {"subject": "", "body": ""}']
     return "\n".join(lines)
 
 
@@ -309,23 +207,21 @@ def write_artifact(
             "write from. Generate one first.",
         )
 
-    choose(body.model)
     source = current_profile(session)
     profile = parse_text(source.text) if source else None
     known = facts(row, profile)
+    provider = providers.current(session)
 
-    change = body.change.strip()
-    turns = (
-        [("model", body.draft.strip()), ("user", f"{change}\n\nWrite it again.")]
-        if body.draft.strip() and change
-        else None
-    )
-    answer = generate_json(
-        _prompt(body.kind, question, known),
+    def check(written: dict) -> dict:
+        if not str(written.get("body") or "").strip():
+            raise tasks.Invalid("body is empty")
+        return written
+
+    answer, _notice = tasks.run(
+        provider,
+        _prompt(body.kind, question, known, body.draft.strip(), body.change.strip()),
         SCHEMA,
-        turns=turns,
-        local="first",
-        good=lambda written: bool(str(written.get("body") or "").strip()),
+        check,
     )
 
     text = str(answer.get("body") or "").strip()
@@ -341,7 +237,7 @@ def write_artifact(
         question=question,
         subject=str(answer.get("subject") or "").strip(),
         body=text,
-        model=served.get(),
+        model=provider.served,
         # stamp, not isoformat: a naive UTC string reads as local in the
         # browser, so a stamp four hours old rendered as "in 4 hours".
         created_at=stamp(now()) or "",

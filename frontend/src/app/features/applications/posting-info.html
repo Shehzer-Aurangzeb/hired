@@ -1,0 +1,198 @@
+<section class="card overflow-hidden">
+  <header class="card-head">
+    <h2 class="section-title">The posting at a glance</h2>
+    @if (!editing()) {
+      <button type="button" class="btn btn-ghost ml-auto !min-h-0 !px-2 !py-1" (click)="edit()">
+        <app-icon name="pencil" [size]="13" />
+        Edit
+      </button>
+    }
+  </header>
+
+  @if (editing()) {
+    <div class="grid gap-3 p-3.5 sm:grid-cols-2">
+      @for (f of facts; track f.key) {
+        <label class="block">
+          <span class="label">{{ f.label }}</span>
+          <input
+            class="field"
+            [placeholder]="f.hint"
+            [value]="draft()[f.key]"
+            (input)="set(f.key, $any($event.target).value)"
+          />
+        </label>
+      }
+      <label class="block sm:col-span-2">
+        <span class="label">Stack (separate with commas)</span>
+        <input
+          class="field"
+          placeholder="React, TypeScript, Node"
+          [value]="draft()['stack']"
+          (input)="set('stack', $any($event.target).value)"
+        />
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="label">Interview process (one stage per line, in order)</span>
+        <textarea
+          rows="4"
+          class="field resize-y"
+          placeholder="Intro call, 20 min, Google Meet&#10;Technical talk, 30 min&#10;On-site, 1 hour"
+          [value]="draft()['interview']"
+          (input)="set('interview', $any($event.target).value)"
+        ></textarea>
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="label">How to apply</span>
+        <input
+          class="field"
+          placeholder="Portal, email or form"
+          [value]="draft()['apply']"
+          (input)="set('apply', $any($event.target).value)"
+        />
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="label">Still listed on the company's own system?</span>
+        <input
+          class="field"
+          placeholder="Confirmed on Greenhouse / not checked"
+          [value]="draft()['confirmed']"
+          (input)="set('confirmed', $any($event.target).value)"
+        />
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="label">Watch out for (one per line)</span>
+        <textarea
+          rows="2"
+          class="field resize-y"
+          placeholder="Needs fluent French&#10;ID check before the interview"
+          [value]="draft()['flags']"
+          (input)="set('flags', $any($event.target).value)"
+        ></textarea>
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="label">Angle for the CV</span>
+        <textarea
+          rows="2"
+          class="field resize-y"
+          [value]="draft()['angle']"
+          (input)="set('angle', $any($event.target).value)"
+        ></textarea>
+      </label>
+      <div class="flex gap-2 sm:col-span-2">
+        <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()">
+          {{ saving() ? 'Saving…' : 'Save' }}
+        </button>
+        <button type="button" class="btn btn-ghost" [disabled]="saving()" (click)="cancel()">Cancel</button>
+      </div>
+    </div>
+  } @else if (empty()) {
+    <div class="p-3.5">
+      <p class="text-fg-muted text-[13px]">
+        Nothing is broken out for this posting yet. Press Edit to fill in pay, interview stages and the rest,
+        or read the free-text notes below.
+      </p>
+    </div>
+  } @else {
+    <div class="grid grid-cols-2 gap-px bg-line md:grid-cols-[minmax(0,1.7fr)_minmax(0,1.3fr)_auto_auto]">
+      @for (f of lead(); track f.key) {
+        <div class="px-3.5 py-3" [class]="tint[f.key].box">
+          <p class="stat-label font-semibold" [class]="tint[f.key].label">{{ f.label }}</p>
+          @if (value(f.key); as v) {
+            <p
+              class="mt-1 leading-snug"
+              [class]="f.key === 'pay' ? 'text-[15px] font-semibold tracking-tight' : 'text-[13px]'"
+            >
+              {{ v }}
+            </p>
+          } @else {
+            <p class="text-fg-subtle mt-1 text-[13px]">Not stated</p>
+          }
+        </div>
+      }
+    </div>
+
+    @if (info().flags?.length) {
+      <div class="border-line flex flex-wrap gap-1.5 border-t px-3.5 py-2.5">
+        @for (flag of info().flags; track flag) {
+          <span class="chip border-warn/50 bg-warn-soft text-warn !whitespace-normal font-medium">
+            <app-icon name="alert" [size]="11" />
+            {{ flag }}
+          </span>
+        }
+      </div>
+    }
+
+    <div class="border-line grid border-t md:grid-cols-2 md:divide-x md:divide-line">
+      <div class="px-3.5 py-3">
+        <p class="stat-label text-info mb-2 font-semibold">Interview process</p>
+        @if (info().interview?.length) {
+          <ol class="relative flex flex-col gap-2.5">
+            @for (stage of info().interview; track $index) {
+              <li class="relative flex items-start gap-3">
+                @if (!$last) {
+                  <span class="bg-info/30 absolute top-6 left-[11px] h-[calc(100%-8px)] w-px" aria-hidden="true"></span>
+                }
+                <span
+                  class="bg-info text-white mono z-[1] flex size-[23px] shrink-0 items-center justify-center rounded-full !text-[11px]"
+                  >{{ $index + 1 }}</span
+                >
+                <p class="pt-0.5 text-[13px] leading-snug">{{ stage }}</p>
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="text-fg-subtle text-[13px]">Not stated in the posting.</p>
+        }
+      </div>
+
+      <div class="flex flex-col gap-3 px-3.5 py-3">
+        @if (info().stack?.length) {
+          <div>
+            <p class="stat-label text-royal mb-1.5 font-semibold">Stack</p>
+            <div class="flex flex-wrap gap-1.5">
+              @for (tech of info().stack; track tech) {
+                <span class="chip border-royal/30 bg-royal-soft/70 text-royal text-[12px] font-medium">{{ tech }}</span>
+              }
+            </div>
+          </div>
+        }
+        @if (value('apply'); as apply) {
+          <div>
+            <p class="stat-label text-accent mb-1 font-semibold">How to apply</p>
+            <p class="text-[13px] leading-snug">
+              {{ apply }}
+              @if (linkIn(apply); as url) {
+                <a [href]="url" target="_blank" rel="noopener" class="link ml-1 inline-flex items-center gap-1">
+                  Open <app-icon name="external" [size]="11" />
+                </a>
+              }
+            </p>
+          </div>
+        }
+        @if (value('angle'); as angle) {
+          <div>
+            <p class="stat-label text-claude mb-1 font-semibold">Angle for the CV</p>
+            <p class="border-claude bg-claude/5 rounded-r-md border-l-2 py-1.5 pr-2 pl-2.5 text-[13px] leading-relaxed">{{ angle }}</p>
+          </div>
+        }
+      </div>
+    </div>
+
+    <dl class="border-line bg-surface/40 text-fg-muted grid gap-x-6 gap-y-1.5 border-t px-3.5 py-2.5 text-[12px] sm:grid-cols-2">
+      @for (f of meta(); track f.key) {
+        @if (value(f.key); as v) {
+          <div class="flex min-w-0 gap-1.5">
+            <dt class="text-info shrink-0 font-medium">{{ f.label }}:</dt>
+            <dd class="text-fg min-w-0">{{ v }}</dd>
+          </div>
+        }
+      }
+      @if (value('confirmed'); as c) {
+        <div class="flex min-w-0 gap-1.5 sm:col-span-2">
+          <dt class="text-info shrink-0 font-medium">Still listed?</dt>
+          <dd class="text-fg min-w-0">{{ c }}</dd>
+        </div>
+      }
+    </dl>
+  }
+</section>

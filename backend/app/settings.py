@@ -3,7 +3,6 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,27 +28,24 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:4200"]
 
-    gemini_api_key: str = Field(
-        "", validation_alias=AliasChoices("HIRED_GEMINI_API_KEY", "GEMINI_API_KEY")
-    )
     chrome_path: str = ""
 
-    # Configurable because Google retires model names.
-    gemini_model: str = "gemini-3.6-flash"
-
-    # Runs on this Mac, so it has no quota and never routes to a stranger's
-    # model. Measured at 90% requirement recall against Gemini's 49% on the same
-    # eight postings, at ~39s a call against ~4s.
+    # The local provider. ollama_model is only the default until a model is
+    # chosen in Settings, which is stored in the database.
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "granite3.3:8b"
 
     # Ollama defaults to 4096 whatever the model was trained for, and silently
-    # drops the front of anything longer. Scoring sends ~7.9k tokens and
-    # selection ~9.3k, so both arrived with the profile cut off and the posting
-    # intact: the model invented a title from the posting and scored a candidate
-    # it had never seen. 12288 fits the largest prompt with room to answer.
+    # drops the front of anything longer: the model then scores a candidate it
+    # never saw. The local path sends only the profile sections the posting
+    # needs, which fits here with room to answer.
     # Costs memory: granite3.3:8b is 5.7GB at 4096, 7.1GB here, 7.8GB at 16384.
     ollama_ctx: int = 12288
+
+    # The Claude Code provider runs this binary with the user's own login.
+    # Empty finds `claude` on PATH. Set it when the backend's PATH differs from
+    # the terminal's (nvm installs it under ~/.nvm).
+    claude_path: str = ""
 
     # Fabricated profile, fabricated history, canned model answers. The database
     # has to be in memory, checked below, so a demo cannot write over real data.
