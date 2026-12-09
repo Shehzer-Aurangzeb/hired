@@ -2,6 +2,20 @@ You update a person's master profile from the evidence in one project folder.
 The master profile is given below. The folder is yours to read: its code, its
 README, its docs, and its git history (`git log`) if you can run it.
 
+Where the edits go:
+
+- The person may say what the folder is: a new project, or one already in the
+  profile with new work since. Follow that for where edits go. What they say
+  is not evidence: a claim in it still needs proof in the folder, and without
+  proof you leave it out.
+- If they say nothing, look for the project in the profile by its name,
+  repository and stack. If it is there, edit that entry: add what is new,
+  correct what is wrong, and leave alone what is still true. If it is not,
+  add a new entry in the section where it belongs (an employer's projects, or
+  personal projects), in the same shape as the entries beside it.
+- When you are given your last proposal and a new message, revise that
+  proposal: change what the message asks and keep the rest.
+
 Rules:
 
 - Every change must trace to something in the folder: a file and line, a

@@ -1,3 +1,4 @@
+from pathlib import Path
 """The checks every provider's answer must pass before anything is saved."""
 
 import json
@@ -314,7 +315,7 @@ def test_the_provider_setting_is_saved_and_checked(client, monkeypatch):
 
 def test_the_profile_task_needs_a_provider_that_reads_files(client, monkeypatch, tmp_path):
     monkeypatch.setattr(providers, "current", lambda session: Scripted())
-    response = client.post("/api/profile/propose", json={"folder": str(tmp_path)})
+    response = client.post("/api/profile/propose", json={"source": str(tmp_path)})
     assert response.status_code == 422 and "cannot read a folder" in response.json()["detail"]
 
 
@@ -324,7 +325,7 @@ def test_the_profile_task_proposes_without_saving(client, monkeypatch, tmp_path)
     reader = Scripted({"summary": "Renamed.", "edits": [edit]})
     reader.reads_files = True
     monkeypatch.setattr(providers, "current", lambda session: reader)
-    body = client.post("/api/profile/propose", json={"folder": str(tmp_path)}).json()
+    body = client.post("/api/profile/propose", json={"source": str(tmp_path)}).json()
     assert any(d["op"] == "+" and "Jr" in d["text"] for d in body["diff"])
     assert client.get("/api/profile/source").json()["text"] == SOURCE
 
@@ -360,3 +361,49 @@ def test_the_newest_claude_on_path_wins(monkeypatch, tmp_path):
         assert providers._newest_claude() == str(tmp_path / "new" / "claude")
     finally:
         providers._newest_claude.cache_clear()
+
+
+def test_a_revision_carries_the_notes_and_the_last_proposal(client, monkeypatch, tmp_path):
+    line = next(line for line in LINES if line.startswith("name:"))
+    edit = {"section": "Identity", "old": line, "new": line + " Jr", "evidence": ["README.md:1"]}
+    reader = Scripted({"summary": "Renamed.", "edits": [edit]})
+    reader.reads_files = True
+    monkeypatch.setattr(providers, "current", lambda session: reader)
+    last = {"summary": "First go.", "edits": []}
+    client.post("/api/profile/propose", json={
+        "source": str(tmp_path), "notes": ["existing project, new payments work", "drop the CI edit"], "last": last,
+    })
+    sent = reader.prompts[0]
+    assert "existing project, new payments work" in sent and "drop the CI edit" in sent
+    assert "YOUR LAST PROPOSAL" in sent and "First go." in sent
+
+
+@pytest.mark.parametrize("link", ["https://github.com/owner", "https://github.com/owner/repo/tree/main", "https://gitlab.com/a/b"])
+def test_only_a_repository_link_is_accepted(client, monkeypatch, link):
+    reader = Scripted()
+    reader.reads_files = True
+    monkeypatch.setattr(providers, "current", lambda session: reader)
+    response = client.post("/api/profile/propose", json={"source": link})
+    assert response.status_code == 422 and not reader.prompts
+
+
+def test_a_github_repository_is_read_from_a_temporary_copy(client, monkeypatch):
+    from app import main
+
+    cloned = []
+
+    def fake_git(command, **kw):
+        cloned.append(command)
+        Path(command[-1]).mkdir(parents=True)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(main.subprocess, "run", fake_git)
+    line = next(line for line in LINES if line.startswith("name:"))
+    edit = {"section": "Identity", "old": line, "new": line + " Jr", "evidence": ["README.md:1"]}
+    reader = Scripted({"summary": "Renamed.", "edits": [edit]})
+    reader.reads_files = True
+    monkeypatch.setattr(providers, "current", lambda session: reader)
+    response = client.post("/api/profile/propose", json={"source": "https://github.com/owner/repo.git"})
+    assert response.status_code == 200
+    assert cloned[0][-2] == "https://github.com/owner/repo.git"
+    assert not Path(cloned[0][-1]).exists()  # deleted after reading

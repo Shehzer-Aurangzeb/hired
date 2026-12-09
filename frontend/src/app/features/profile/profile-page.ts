@@ -401,27 +401,87 @@ export class ProfilePage {
   // The provider proposes evidence-backed edits; nothing is saved until you
   // confirm, and confirming goes through the normal save.
 
+  /** A folder path or a public GitHub link. */
   readonly folder = signal('');
+  /** The message being typed: what the project is, or what to change. */
+  readonly note = signal('');
+  /** Messages already sent for this proposal, oldest first. */
+  readonly notes = signal<string[]>([]);
   readonly pending = signal<ProfileProposal | null>(null);
   readonly asking = signal(false);
+  readonly picking = signal(false);
   readonly askError = signal<string | null>(null);
 
+  readonly isRepo = computed(() => this.folder().includes('github.com'));
   readonly canAsk = computed(() => !!this.folder().trim() && !this.asking());
+  /** Revising needs something to say. */
+  readonly canRevise = computed(() => !!this.pending() && !!this.note().trim() && !this.asking());
   /** Confirming replaces the editor text, so wait for no unsaved edits. */
   readonly canConfirm = computed(
     () => !!this.pending()?.text && !this.dirty() && !this.saving() && !this.conflict(),
   );
 
+  /** "Experience > Swift Reflex > Invoice Terminal" as a muted path and its last part. */
+  crumbs(section: string, index: number): { path: string; last: string } {
+    const parts = (section || `Edit ${index + 1}`).split('>').map((part) => part.trim());
+    return { path: parts.slice(0, -1).join(' › '), last: parts.at(-1) ?? '' };
+  }
+
+  /** One piece of evidence, split so a long path wraps under its file name. */
+  proof(item: string): { kind: string; main: string; sub: string } {
+    const commit = item.match(/^commit\s+([0-9a-f]{7,40})\b\s*(.*)$/i);
+    if (commit) {
+      return { kind: 'commit', main: commit[1].slice(0, 7), sub: commit[2] };
+    }
+    const file = item.match(/^(\S*\/)?([^\s/]+:\d[\d-]*)$/) ?? item.match(/^(\S*\/)([^\s/]+)$/);
+    if (file) {
+      return { kind: 'file', main: file[2], sub: (file[1] ?? '').replace(/\/$/, '') };
+    }
+    return { kind: 'check', main: item, sub: '' };
+  }
+
+  pickFolder(): void {
+    this.picking.set(true);
+    this.askError.set(null);
+    this.service.pickFolder().subscribe({
+      next: ({ folder }) => {
+        this.picking.set(false);
+        if (folder) {
+          this.folder.set(folder);
+        }
+      },
+      error: (error) => {
+        this.picking.set(false);
+        this.askError.set(error?.error?.detail ?? 'The folder picker would not open. Type the path instead.');
+      },
+    });
+  }
+
+  /** A first proposal. Starts over: earlier messages and proposals are dropped. */
   propose(): void {
     if (!this.canAsk()) {
       return;
     }
+    this.pending.set(null);
+    this.ask(this.note().trim() ? [this.note().trim()] : []);
+  }
+
+  /** The same project read again, with the last proposal and what to change. */
+  revise(): void {
+    if (!this.canRevise()) {
+      return;
+    }
+    this.ask([...this.notes(), this.note().trim()], this.pending() ?? undefined);
+  }
+
+  private ask(notes: string[], last?: ProfileProposal): void {
     this.asking.set(true);
     this.askError.set(null);
-    this.pending.set(null);
-    this.service.propose(this.folder().trim()).subscribe({
+    this.service.propose(this.folder().trim(), notes, last).subscribe({
       next: (proposal) => {
         this.asking.set(false);
+        this.notes.set(notes);
+        this.note.set('');
         this.pending.set(proposal);
       },
       error: (error) => {
@@ -433,6 +493,8 @@ export class ProfilePage {
 
   discard(): void {
     this.pending.set(null);
+    this.notes.set([]);
+    this.note.set('');
     this.askError.set(null);
   }
 

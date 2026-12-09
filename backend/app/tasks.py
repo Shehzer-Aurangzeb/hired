@@ -10,6 +10,7 @@ An answer that fails a check is asked for once more with the reason attached.
 A second failure is an error on screen and nothing is saved.
 """
 
+import json
 import difflib
 import re
 from dataclasses import dataclass
@@ -503,8 +504,18 @@ PROFILE_SCHEMA = {
 }
 
 
-def profile_prompt(source: str, folder: Path) -> str:
-    return f"{prompt('profile')}\n\nFOLDER: {folder}\n\nMASTER PROFILE:\n{source}"
+def profile_prompt(source: str, folder: Path, notes: list[str] = (), last: dict | None = None) -> str:
+    parts = [prompt("profile"), f"FOLDER: {folder}"]
+    if notes:
+        said = "\n".join(f"- {note}" for note in notes)
+        parts.append(f"WHAT THE PERSON SAYS, oldest first. It says where edits go and what to change; it is not evidence:\n{said}")
+    if last:
+        parts.append(
+            "YOUR LAST PROPOSAL. Revise it as the person's latest message asks, and keep what "
+            f"they did not object to:\n{json.dumps(last, indent=1)}"
+        )
+    parts.append(f"MASTER PROFILE:\n{source}")
+    return "\n\n".join(parts)
 
 
 @dataclass

@@ -77,10 +77,22 @@ export class ProfileService {
       .pipe(tap(() => this.landed()));
   }
 
-  /** Returns a proposed change. Saves nothing; confirming calls save(). */
-  /** Evidence-backed edits proposed from one project folder. Nothing is saved. */
-  propose(folder: string): Observable<ProfileProposal> {
-    return this.http.post<ProfileProposal>(`${API}/api/profile/propose`, { folder });
+  /**
+   * Evidence-backed edits from a folder or a public GitHub repo. Nothing is
+   * saved. `notes` are the person's messages, oldest first; `last` is the
+   * proposal being revised.
+   */
+  propose(source: string, notes: string[], last?: ProfileProposal): Observable<ProfileProposal> {
+    return this.http.post<ProfileProposal>(`${API}/api/profile/propose`, {
+      source,
+      notes,
+      last: last ? { summary: last.summary, edits: last.edits } : null,
+    });
+  }
+
+  /** Opens the macOS folder picker on the server's Mac. "" when cancelled. */
+  pickFolder(): Observable<{ folder: string }> {
+    return this.http.post<{ folder: string }>(`${API}/api/profile/pick-folder`, {});
   }
 
   /** Newest first; the first is current. */
