@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # the terminal's (nvm installs it under ~/.nvm).
     claude_path: str = ""
 
+    # Where the Job Search skills live; runs start `claude -p` there. Missing
+    # (as in Docker) means runs are unavailable.
+    job_search_dir: str = "~/Downloads/Projects/Job Search"
+
     # Fabricated profile, fabricated history, canned model answers. The database
     # has to be in memory, checked below, so a demo cannot write over real data.
     demo: bool = False
@@ -55,6 +59,14 @@ class Settings(BaseSettings):
     profile_template: str = ""
     claude_briefing: str = ""
 
+    # The port Hired serves on (bin/hired reads HIRED_PORT too). Gmail's
+    # sign-in comes back to http://127.0.0.1:<port>/api/gmail/callback.
+    port: int = 8000
+
+    # A Google "Desktop app" OAuth client, for reading Gmail. Either missing
+    # means Gmail is not set up; Settings shows the steps.
+    google_client_id: str = ""
+    google_client_secret: str = ""
 
 
 @lru_cache

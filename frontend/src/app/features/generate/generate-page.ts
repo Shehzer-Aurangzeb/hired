@@ -14,7 +14,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 import { GenerateService } from '../../core/generate.service';
 import { Coverage, computeCoverage } from '../../core/coverage';
-import { verdict, verdictClass, statusClass } from '../../core/pipeline';
+import { verdict, verdictClass, statusClass, scoreTone } from '../../core/pipeline';
 import { ago } from '../../core/dates';
 import { ApplicationsService } from '../../core/applications.service';
 import { CvSection, GeneratedCv } from '../../core/models';
@@ -426,9 +426,5 @@ export class GeneratePage {
   readonly ago = ago;
   readonly verdictClass = verdictClass;
 
-  scoreTone(score: number): string {
-    if (score >= 8) return 'text-accent';
-    if (score >= 6) return 'text-warn';
-    return 'text-danger';
-  }
+  readonly scoreTone = scoreTone;
 }

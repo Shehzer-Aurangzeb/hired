@@ -115,7 +115,7 @@ export class OutreachPanel {
   /** One colour per kind of message, so a timeline reads at a glance. */
   kindTone(m: OutreachMessage): { text: string; box: string; dot: string } {
     if (m.from_them) {
-      return { text: 'text-accent', box: 'border-accent/40 bg-accent-soft/50', dot: 'bg-accent' };
+      return { text: 'text-ok', box: 'border-ok/40 bg-ok-soft/50', dot: 'bg-ok' };
     }
     switch (m.kind) {
       case 'connection_note':
@@ -125,9 +125,9 @@ export class OutreachPanel {
       case 'follow_up':
         return { text: 'text-warn', box: 'border-warn/30 bg-warn-soft/40', dot: 'bg-warn' };
       case 'reply':
-        return { text: 'text-accent', box: 'border-accent/40 bg-accent-soft/50', dot: 'bg-accent' };
+        return { text: 'text-ok', box: 'border-ok/40 bg-ok-soft/50', dot: 'bg-ok' };
       default:
-        return { text: 'text-royal', box: 'border-royal/30 bg-royal-soft/40', dot: 'bg-royal' };
+        return { text: 'text-fg-muted', box: 'border-line bg-surface/60', dot: 'bg-fg-subtle' };
     }
   }
 
@@ -135,7 +135,7 @@ export class OutreachPanel {
   tone(status: OutreachStatus): string {
     switch (status) {
       case 'replied':
-        return 'border-accent bg-accent-soft text-accent';
+        return 'border-ok bg-ok-soft text-ok';
       case 'accepted':
         return 'border-info bg-info-soft text-info';
       case 'sent':

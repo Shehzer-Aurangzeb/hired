@@ -45,7 +45,7 @@
         class="card hover:border-line-strong hover:bg-surface cursor-pointer p-4 text-left transition-colors duration-150"
         (click)="choose('template')"
       >
-        <span class="bg-accent-soft text-accent mb-2 flex size-8 items-center justify-center rounded-md">
+        <span class="bg-surface text-fg-muted mb-2 flex size-8 items-center justify-center rounded-md">
           <app-icon name="sparkles" [size]="16" />
         </span>
         <p class="text-[13px] font-medium">Start from a template</p>
@@ -182,7 +182,7 @@
             </p>
           }
           @if (result.ok && !result.warnings.length) {
-            <p class="border-accent/50 bg-accent-soft text-accent rounded-card flex items-center gap-2 border px-3 py-2 text-[12px]">
+            <p class="border-ok/50 bg-ok-soft text-ok rounded-card flex items-center gap-2 border px-3 py-2 text-[12px]">
               <app-icon name="check" [size]="14" class="shrink-0" />
               Parses cleanly. Save it and the app is ready.
             </p>

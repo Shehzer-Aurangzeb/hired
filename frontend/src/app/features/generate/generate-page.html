@@ -163,7 +163,7 @@
               @for (item of scored.answer.met; track item.requirement) {
                 <li class="text-[13px]">
                   <span class="flex items-start gap-1.5">
-                    <app-icon name="check" [size]="13" class="text-accent mt-0.5 shrink-0" />
+                    <app-icon name="check" [size]="13" class="text-ok mt-0.5 shrink-0" />
                     <span [class.font-medium]="item.required">{{ item.requirement }}</span>
                   </span>
                   <span class="text-fg-subtle ml-5 block text-[12px]">
@@ -337,7 +337,7 @@
           >
             <p
               class="stat-value"
-              [class]="requiredCovered().evidenced === requiredCovered().total ? 'text-accent' : 'text-warn'"
+              [class]="requiredCovered().evidenced === requiredCovered().total ? 'text-ok' : 'text-warn'"
             >
               {{ requiredCovered().evidenced }}<span class="text-fg-subtle text-xs font-normal">/{{ requiredCovered().total }}</span>
             </p>
@@ -451,7 +451,7 @@
                 class="badge ml-auto"
                 [class]="
                   requiredCovered().evidenced === requiredCovered().total
-                    ? 'bg-accent-soft text-accent'
+                    ? 'bg-ok-soft text-ok'
                     : 'bg-warn-soft text-warn'
                 "
               >
@@ -472,8 +472,8 @@
                         [class]="
                           item.evidenced
                             ? item.byMeaning
-                              ? 'border-accent/50 border-dashed bg-accent-soft text-accent'
-                              : 'border-accent/50 bg-accent-soft text-accent'
+                              ? 'border-ok/50 border-dashed bg-ok-soft text-ok'
+                              : 'border-ok/50 bg-ok-soft text-ok'
                             : item.covered
                               ? 'border-warn/50 bg-warn-soft text-warn'
                               : item.required
@@ -507,7 +507,7 @@
               }
 
               <div class="border-line flex flex-wrap gap-x-4 gap-y-1 border-t pt-2.5 text-[11px]">
-                <span class="text-accent flex items-center gap-1 font-medium">
+                <span class="text-ok flex items-center gap-1 font-medium">
                   <app-icon name="check" [size]="12" /> backed by a bullet
                 </span>
                 <span class="text-warn flex items-center gap-1 font-medium">
@@ -580,7 +580,7 @@
         <div class="bg-surface border-line rounded-card h-1.5 overflow-hidden border" role="presentation">
           <div
             class="h-full transition-[width] duration-300"
-            [class]="pageLoad() > 100 ? 'bg-danger' : 'bg-accent'"
+            [class]="pageLoad() > 100 ? 'bg-danger' : 'bg-ok'"
             [style.width.%]="pageLoad() > 100 ? 100 : pageLoad()"
           ></div>
         </div>
@@ -605,10 +605,10 @@
                 @if (overflows()) {
                   <!-- Page one ends here. -->
                   <div
-                    class="pointer-events-none absolute right-0 left-0 border-t border-dashed border-red-400"
+                    class="pointer-events-none absolute right-0 left-0 border-t border-dashed border-danger/60"
                     [style.top.px]="PAGE + 38"
                   >
-                    <span class="absolute right-1 -top-4 text-[10px] text-red-500">page 1 ends</span>
+                    <span class="absolute right-1 -top-4 text-[10px] text-danger">page 1 ends</span>
                   </div>
                 }
               } @else {

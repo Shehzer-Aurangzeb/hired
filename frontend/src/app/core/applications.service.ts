@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { API } from './api';
-import { Application, Artifact, Contact } from './models';
+import { Application, Artifact, Contact, MailItem, MailKind, MailThread, SkillRun } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationsService {
@@ -24,6 +24,33 @@ export class ApplicationsService {
 
   patch(id: number, changes: Partial<Application>): Observable<Application> {
     return this.http.patch<Application>(`${API}/api/applications/${id}`, changes);
+  }
+
+  /** The application's mail as threads, newest thread first, with each message's new text. */
+  threads(applicationId: number): Observable<MailThread[]> {
+    return this.http.get<MailThread[]>(`${API}/api/mail/threads`, { params: { application: applicationId } });
+  }
+
+  getMail(mailId: number): Observable<MailItem> {
+    return this.http.get<MailItem>(`${API}/api/mail/${mailId}`);
+  }
+
+  /** Starts /answer-writer's first draft, or with a message continues that conversation. */
+  draftReply(mailId: number, message = ''): Observable<SkillRun> {
+    return this.http.post<SkillRun>(`${API}/api/mail/${mailId}/draft`, message ? { message } : {});
+  }
+
+  useDraft(mailId: number): Observable<MailItem> {
+    return this.http.post<MailItem>(`${API}/api/mail/${mailId}/use-draft`, {});
+  }
+
+  markSent(mailId: number): Observable<MailItem> {
+    return this.http.post<MailItem>(`${API}/api/mail/${mailId}/mark-sent`, {});
+  }
+
+  /** Shehzar's kind for one email (sorted_by "you"): no re-sort or model pass changes it. */
+  changeKind(mailId: number, kind: MailKind): Observable<MailItem> {
+    return this.http.patch<MailItem>(`${API}/api/mail/${mailId}`, { kind });
   }
 
   /** Adds a person to the posting's outreach. The server gives it an id. */

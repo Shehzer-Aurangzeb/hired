@@ -15,8 +15,9 @@ export type Segment =
   | 'rejected'
   | 'skipped';
 
-// Colours are checked for contrast and colour-blindness in this order, so recheck if reordered.
+// Token references, so the chart follows the theme.
 // The two never-sent stages share a grey and differ only by hatch angle.
+// Not yet rechecked for colour-blindness against Theme A; recheck if reordered or recoloured.
 export const SEGMENTS: {
   key: Segment;
   label: string;
@@ -24,14 +25,14 @@ export const SEGMENTS: {
   /** Hatch angle in degrees. Absent means a solid fill. */
   hatch?: number;
 }[] = [
-  { key: 'saved', label: 'Not sent', color: '#b9ae95', hatch: 45 },
-  { key: 'waiting', label: 'Waiting', color: '#3a6ea8' },
-  { key: 'replied', label: 'Replied', color: '#a86a08' },
-  { key: 'interview', label: 'Interview', color: '#0a7f66' },
-  { key: 'offer', label: 'Offer', color: '#6b4fa8' },
-  { key: 'ghosted', label: 'Ghosted', color: '#8b8378' },
-  { key: 'rejected', label: 'Rejected', color: '#b23b2c' },
-  { key: 'skipped', label: 'Passed on', color: '#b9ae95', hatch: 135 },
+  { key: 'saved', label: 'Not sent', color: 'var(--color-line-strong)', hatch: 45 },
+  { key: 'waiting', label: 'Waiting', color: 'var(--color-info)' },
+  { key: 'replied', label: 'Replied', color: 'var(--color-warn)' },
+  { key: 'interview', label: 'Interview', color: 'var(--color-accent)' },
+  { key: 'offer', label: 'Offer', color: 'var(--color-ok)' },
+  { key: 'ghosted', label: 'Ghosted', color: 'var(--color-fg-subtle)' },
+  { key: 'rejected', label: 'Rejected', color: 'var(--color-danger)' },
+  { key: 'skipped', label: 'Passed on', color: 'var(--color-line-strong)', hatch: 135 },
 ];
 
 /** Statuses that mean it was sent. Keep in sync with SENT in backend/app/tables.py. */
@@ -64,9 +65,9 @@ export function inSegment(application: Application, segment: Segment): boolean {
 export function statusClass(status: ApplicationStatus): string {
   switch (status) {
     case 'offer':
-      return 'bg-royal-soft text-royal';
+      return 'bg-ok-soft text-ok';
     case 'interview':
-      return 'bg-accent-soft text-accent';
+      return 'bg-accent-soft text-accent-fg';
     case 'replied':
       return 'bg-warn-soft text-warn';
     case 'rejected':
@@ -83,7 +84,7 @@ export function statusClass(status: ApplicationStatus): string {
 }
 
 export function scoreTone(score: number): string {
-  if (score >= 8) return 'text-accent';
+  if (score >= 8) return 'text-ok';
   if (score >= 6) return 'text-warn';
   return 'text-danger';
 }
@@ -96,7 +97,7 @@ export function verdict(score: number): 'Apply' | 'Consider' | 'Skip' {
 }
 
 export function verdictClass(score: number): string {
-  if (score >= 7) return 'border-accent/50 bg-accent-soft text-accent';
+  if (score >= 7) return 'border-ok/50 bg-ok-soft text-ok';
   if (score >= 4) return 'border-warn/50 bg-warn-soft text-warn';
   return 'border-danger/50 bg-danger-soft text-danger';
 }
@@ -130,8 +131,8 @@ const TONES = [
   'bg-surface text-fg-muted',
   'bg-info-soft text-info',
   'bg-warn-soft text-warn',
-  'bg-accent-soft text-accent',
-  'bg-royal-soft text-royal',
+  'bg-accent-soft text-accent-fg',
+  'bg-ok-soft text-ok',
 ];
 
 const REACHED: Record<string, ApplicationStatus[]> = {

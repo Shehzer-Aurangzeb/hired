@@ -93,9 +93,47 @@ cannot find `claude` on its PATH (nvm installs it under `~/.nvm`), set
 `HIRED_CLAUDE_PATH` to the output of `which claude`. Docker cannot see your
 login, so use Claude Code with a local run.
 
+**Skill runs.** ⌘K "Run /<skill>" runs a Job Search skill with `claude -p` in
+the background, in the folder `HIRED_JOB_SEARCH_DIR` names
+(`~/Downloads/Projects/Job Search` by default), and the run log in the menu
+footer shows its output. A run may use only an allowlist of tools, and may
+write only inside that folder, never its `search/` helpers or `.claude/`;
+`gh` is limited to read-only calls. Anything else is refused and the refusal
+shows in the log. Runs need a local run, not Docker, and are off in
+`hired demo`.
+
 In Docker the app is containerised but ollama is not, because Docker Desktop
 has no access to the Mac's GPU. Start it yourself with `ollama serve`; compose
 points the container at `host.docker.internal` for you.
+
+### Gmail
+
+Settings → Gmail connects your Gmail with a read-only Google sign-in: Hired can
+read mail, never send, change or delete it. The refresh token is stored
+encrypted with a key derived from `HIRED_SECRET_KEY`; the short-lived access
+token stays in the backend's memory and never reaches the browser. Disconnect
+revokes Hired's access at Google and forgets the token. Gmail is off in
+`hired demo`.
+
+It needs a Google OAuth client you create once:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project (for example, "Hired").
+2. APIs & Services → Library → enable the **Gmail API**.
+3. Google Auth Platform → Branding and Audience: user type **External**, app
+   name "Hired", your email as support and developer contact. Under Data
+   access, add the scope `https://www.googleapis.com/auth/gmail.readonly`.
+   Leave publishing status at **Testing** and add your Gmail address under
+   **Test users**.
+4. Clients → Create client → application type **Desktop app**, name "Hired".
+   Copy the client ID and client secret.
+5. Put them in `backend/.env` as `HIRED_GOOGLE_CLIENT_ID=…` and
+   `HIRED_GOOGLE_CLIENT_SECRET=…`, then run `bin/hired restart`.
+
+Google sends you back to `http://127.0.0.1:<port>/api/gmail/callback`, on the
+port Hired serves on (`HIRED_PORT`, 8000 by default). While the app is in
+Testing, Google expires the sign-in after 7 days and Settings asks you to
+reconnect; publishing it (unverified, for personal use) removes that limit but
+shows an "unverified app" warning you click through.
 
 ### The rules, in one place
 

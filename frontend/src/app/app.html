@@ -17,39 +17,133 @@
   </p>
 }
 
-@if (auth.authenticated()) {
-  <header
-    class="border-line bg-raised sticky top-0 z-30 flex h-12 items-center gap-1 border-b px-3"
-  >
-  <!-- Wordmark hides first on narrow screens; nav labels matter more. -->
-  <span class="text-fg mr-3 hidden text-[15px] font-semibold tracking-tight sm:block">hired</span>
-
-    @if (profile.exists()) {
-      <nav class="flex min-w-0 items-center gap-0.5" aria-label="Main">
-    @for (item of nav; track item.path) {
-      <a
-        [routerLink]="item.path"
-        routerLinkActive="!bg-surface !text-fg"
-        class="text-fg-muted hover:bg-surface hover:text-fg flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150"
-      >
-        <app-icon [name]="item.icon" [size]="15" />
-        {{ item.label }}
-      </a>
-    }
-      </nav>
-    } @else {
-      <span class="text-fg-subtle text-[12px]">Setting up</span>
-    }
-
-    <button type="button" class="btn btn-ghost ml-auto !min-h-8 !px-2" (click)="signOut()" title="Sign out">
-      <app-icon name="log-out" [size]="15" />
-      <span class="sr-only">Sign out</span>
+<!-- Below md the menu is a drawer, opened from this bar. -->
+@if (auth.authenticated() && profile.exists()) {
+  <header class="bg-surface border-line flex h-12 shrink-0 items-center gap-2 border-b px-2 md:hidden" (keydown.escape)="closeMenu()">
+    <button
+      #menuButton
+      type="button"
+      class="nav-item"
+      aria-label="Menu"
+      aria-controls="main-nav"
+      [attr.aria-expanded]="menuOpen()"
+      (click)="menuOpen() ? closeMenu() : openMenu()"
+    >
+      <app-path-icon d="M4 6h16M4 12h16M4 18h16" />
+    </button>
+    <span class="nav-logo" aria-hidden="true">h</span>
+    <span class="flex-1 text-[15px] font-semibold tracking-[-0.01em]">hired</span>
+    <button type="button" class="nav-search" aria-haspopup="dialog" aria-label="Search or run" (click)="palette.open()">
+      <app-icon name="search" [size]="14" />
     </button>
   </header>
 }
 
-<main id="main" tabindex="-1" class="min-h-0 flex-1 overflow-y-auto">
-  <router-outlet />
-</main>
+<div class="relative flex min-h-0 flex-1">
+  @if (auth.authenticated() && profile.exists()) {
+    <nav
+      #nav
+      id="main-nav"
+      aria-label="Main"
+      class="nav-drawer bg-surface border-line flex w-[232px] shrink-0 flex-col gap-4 overflow-y-auto border-r px-2.5 py-3.5"
+      [class.open]="menuOpen()"
+      tabindex="-1"
+      (keydown.escape)="closeMenu()"
+    >
+      <div class="flex items-center gap-2.5 px-2 py-0.5">
+        <span class="nav-logo" aria-hidden="true">h</span>
+        <span class="text-[15px] font-semibold tracking-[-0.01em]">hired</span>
+      </div>
+
+      <button type="button" class="nav-search" aria-haspopup="dialog" (click)="palette.open()">
+        <app-icon name="search" [size]="14" />
+        <span class="flex-1 text-left">Search or run</span>
+        <kbd class="font-mono text-[11px] font-medium" aria-hidden="true">⌘K</kbd>
+      </button>
+
+      @for (group of groups; track group.label) {
+        <div class="flex flex-col gap-px">
+          @if (group.label) {
+            <span class="nav-group-label">{{ group.label }}</span>
+          }
+          @for (page of group.pages; track page.key) {
+            @let badge = badges()[page.key];
+            @if (page.soon) {
+              <div class="nav-item text-fg-subtle">
+                <app-path-icon [d]="page.icon" />
+                {{ page.label }}
+                <span class="nav-badge">soon</span>
+              </div>
+            } @else {
+              <a
+                [routerLink]="page.route"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="page"
+                class="nav-item"
+                (click)="closeMenu(true)"
+              >
+                <app-path-icon [d]="page.icon" />
+                {{ page.label }}
+                @if (badge?.count) {
+                  <span class="nav-badge" [class.hot]="badge!.hot">{{ badge!.count }}</span>
+                }
+              </a>
+            }
+          }
+        </div>
+      }
+
+      <!-- Footer status, as the Nav artboard draws it: Gmail's sync line, then the run log. -->
+      <div class="mt-auto flex flex-col gap-1">
+        @if (runs.runs().length || gmailLine()) {
+          <div class="card text-fg-muted flex flex-col gap-1.5 px-2.5 py-2 text-[12px]">
+            @if (gmailLine(); as line) {
+              <a routerLink="/settings" class="hover:text-fg flex items-center gap-2" [class.text-warn]="line.warn"
+                 (click)="closeMenu(true)">
+                <span class="size-1.5 shrink-0 rounded-full {{ line.dot }}" aria-hidden="true"></span>
+                {{ line.text }}
+              </a>
+            }
+            @if (runs.runs().length) {
+              <button type="button" class="hover:text-fg flex flex-col gap-1.5 text-left" aria-haspopup="dialog" (click)="runs.open()">
+                @for (run of runs.running(); track run.id) {
+                  <span class="flex items-center gap-2">
+                    <span class="bg-accent size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
+                    <span class="font-mono">/{{ run.skill }}</span> running
+                  </span>
+                } @empty {
+                  <span class="flex items-center gap-2">
+                    <span class="bg-line-strong size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
+                    Run log
+                  </span>
+                }
+              </button>
+            }
+          </div>
+        }
+        <button type="button" class="nav-item w-full" (click)="signOut()">
+          <app-icon name="log-out" [size]="16" />
+          Sign out
+        </button>
+      </div>
+    </nav>
+    @if (menuOpen()) {
+      <div class="nav-scrim" aria-hidden="true" (click)="closeMenu()"></div>
+    }
+    <app-command-palette />
+    <app-run-log />
+  } @else if (auth.authenticated() && profile.exists() === false) {
+    <!-- Setup shows no menu, but you can still sign out of it. -->
+    <button type="button" class="btn btn-ghost fixed top-2 right-3 z-30" (click)="signOut()">
+      <app-icon name="log-out" [size]="14" />
+      Sign out
+    </button>
+  }
+
+  <main id="main" tabindex="-1" class="relative min-h-0 min-w-0 flex-1 overflow-y-auto" [attr.inert]="menuOpen() ? '' : null">
+    <router-outlet />
+  </main>
+</div>
+
 
 <app-toast-host />

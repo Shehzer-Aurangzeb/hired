@@ -140,7 +140,7 @@
           </button>
         }
         @if (!unresolved().length && !health().missing) {
-          <span class="stat-chip bg-accent-soft text-accent">
+          <span class="stat-chip bg-ok-soft text-ok">
             <app-icon name="check" [size]="13" />
             nothing outstanding
           </span>
@@ -1069,7 +1069,7 @@
                     [class]="
                       'border-l-2 py-px pr-3 pl-[calc(0.75rem-2px)] ' +
                       (line.op === '+'
-                        ? 'bg-accent-soft text-accent border-accent'
+                        ? 'bg-ok-soft text-ok border-ok'
                         : line.op === '-'
                           ? 'bg-danger-soft text-danger border-danger'
                           : line.op === '@'
@@ -1116,7 +1116,7 @@
                   picked() === entry.version
                     ? 'border-ink/40 bg-surface'
                     : entry.current
-                      ? 'border-accent/40 bg-accent-soft/40'
+                      ? 'border-ok/40 bg-ok-soft/40'
                       : ''
                 "
                 (click)="pick(entry.version)"
@@ -1124,7 +1124,7 @@
                 <span class="flex items-baseline gap-2">
                   <span class="text-[13px] font-medium">v{{ entry.version }}</span>
                   @if (entry.current) {
-                    <span class="badge bg-accent-soft text-accent">current</span>
+                    <span class="badge bg-ok-soft text-ok">current</span>
                   }
                   <span class="text-fg-subtle ml-auto text-[11px]">{{ since(entry.updated_at) }}</span>
                 </span>
@@ -1147,7 +1147,7 @@
               <div class="panel">
                 <header class="border-line bg-surface/60 flex flex-wrap items-center gap-2 border-b px-3 py-2">
                   <p class="text-[12px] font-medium">Restoring v{{ d.to_version }} would change</p>
-                  <span class="stat-chip bg-accent-soft text-accent !py-0.5">+{{ d.added }}</span>
+                  <span class="stat-chip bg-ok-soft text-ok !py-0.5">+{{ d.added }}</span>
                   <span class="stat-chip bg-danger-soft text-danger !py-0.5">-{{ d.removed }}</span>
                   @if (confirming() === d.to_version) {
                     <span class="ml-auto flex items-center gap-2">
@@ -1202,7 +1202,7 @@
                  --><div
                       [class]="
                         line.op === '+'
-                          ? 'bg-accent-soft text-accent'
+                          ? 'bg-ok-soft text-ok'
                           : line.op === '-'
                             ? 'bg-danger-soft text-danger'
                             : line.op === '@'
@@ -1295,7 +1295,7 @@
           }
           @if (result.ok && !result.warnings.length) {
             <p
-              class="border-accent/50 bg-accent-soft text-accent rounded-card mb-2 flex items-start gap-2 border px-3 py-2 text-[12px]"
+              class="border-ok/50 bg-ok-soft text-ok rounded-card mb-2 flex items-start gap-2 border px-3 py-2 text-[12px]"
             >
               <app-icon name="check" [size]="14" class="mt-0.5 shrink-0" />
               Parses cleanly.
@@ -1358,7 +1358,7 @@
                   ? 'bg-warn-soft text-warn'
                   : !result()?.ok
                     ? 'bg-danger-soft text-danger'
-                    : 'bg-accent-soft text-accent'
+                    : 'bg-ok-soft text-ok'
             "
           >
             @if (!dirty()) {

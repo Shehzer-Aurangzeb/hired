@@ -22,6 +22,10 @@ Outreach and the posting's facts go in the same way, through the models the API 
   .venv/bin/python -m app.cli outreach 42 < contact.json   # add a person (outreach.Contact)
   .venv/bin/python -m app.cli outreach 42 --update ID < contact.json   # replace that person
   .venv/bin/python -m app.cli info 42 < info.json          # set the sections (outreach.Info)
+
+Mail sorting, to tune the rules (read only, prints counts and never content):
+
+  .venv/bin/python -m app.cli mail-report
 """
 
 import argparse
@@ -43,8 +47,11 @@ PROVIDER = "claude_chat"
 
 
 def main(argv: list[str] | None = None) -> int:
-    if (argv if argv is not None else sys.argv[1:])[:1] in (["outreach"], ["info"]):
-        return record(argv if argv is not None else sys.argv[1:])
+    argv = argv if argv is not None else sys.argv[1:]
+    if argv[:1] == ["mail-report"]:
+        return mail_report()
+    if argv[:1] in (["outreach"], ["info"]):
+        return record(argv)
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     parser.add_argument("step", choices=("context", "save"))
     parser.add_argument("task", choices=("fit", "cv", "profile"))
@@ -178,6 +185,36 @@ def application(session: Session, target: str) -> Application:
     if row is None:
         raise ValueError(f"No application #{target}. Give the id shown in Hired's job list.")
     return row
+
+
+def mail_report() -> int:
+    """Dry run of the sorter over the stored mail: counts per kind and per rule.
+    Never prints a subject, name, address or body. Writes nothing, and reads
+    only columns that predate sorting, so it needs no migration."""
+    from collections import Counter
+    from types import SimpleNamespace
+
+    from sqlmodel import select
+
+    from . import mail
+    from .tables import Mail
+
+    with Session(engine) as session:
+        me, apps = mail.inputs(session)
+        fields = (Mail.from_name, Mail.from_address, Mail.subject, Mail.body, Mail.labels)
+        results = [
+            mail.sort(SimpleNamespace(**dict(zip(("from_name", "from_address", "subject", "body", "labels"), values))), me, apps)
+            for values in session.exec(select(*fields))
+        ]
+    for title, counts in (
+        ("kind", Counter(r.kind or "(unsorted)" for r in results)),
+        ("rule", Counter(r.rule for r in results)),
+    ):
+        print(f"By {title}:")
+        for name, count in counts.most_common():
+            print(f"  {name:<20} {count}")
+    print(f"Linked to an application: {sum(r.application_id is not None for r in results)} of {len(results)}")
+    return 0
 
 
 def fail(message: str) -> int:

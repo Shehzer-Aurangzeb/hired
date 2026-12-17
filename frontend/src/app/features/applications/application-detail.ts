@@ -18,6 +18,7 @@ import {
 import { SEGMENTS, inSegment, scoreTone, statusClass, waitingDays } from '../../core/pipeline';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
+import { Conversation } from './conversation';
 import { OutreachPanel } from './outreach-panel';
 import { PostingInfoCard } from './posting-info';
 
@@ -29,7 +30,7 @@ const TRACK: ApplicationStatus[] = ['saved', 'applied', 'replied', 'interview', 
 @Component({
   selector: 'app-application-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Icon, OutreachPanel, PostingInfoCard],
+  imports: [RouterLink, Icon, OutreachPanel, PostingInfoCard, Conversation],
   templateUrl: './application-detail.html',
 })
 export class ApplicationDetail {
@@ -101,7 +102,7 @@ export class ApplicationDetail {
       return '';
     }
     const key = SEGMENTS.find((s) => inSegment(current, s.key))?.color;
-    return key ?? '#8b8378';
+    return key ?? 'var(--color-fg-subtle)';
   });
 
   /** Only backed / not backed here: the record does not store the skills line. */
@@ -164,7 +165,7 @@ export class ApplicationDetail {
       { key: 'sent', label: a?.has_pdf ? 'What was sent' : 'Nothing sent', badge: '' },
       { key: 'fit', label: 'Fit and requirements', badge: a?.gaps.length ? `${a.gaps.length} gaps` : '' },
       { key: 'notes', label: 'My notes', badge: a?.notes ? '•' : '' },
-      { key: 'email', label: 'Email and answers', badge: a?.artifacts.length ? String(a.artifacts.length) : '' },
+      { key: 'email', label: 'Emails and answers', badge: a?.artifacts.length ? String(a.artifacts.length) : '' },
       { key: 'jd', label: 'Job description', badge: '' },
     ];
   });

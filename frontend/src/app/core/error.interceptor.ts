@@ -1,8 +1,11 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 
 import { ToastService } from './toast.service';
+
+/** Set on background calls whose failure the person needn't hear about. */
+export const QUIET = new HttpContextToken(() => false);
 
 // Toast each failed call, then rethrow so the caller can still react.
 // 401s are skipped: the login form and authInterceptor already handle them.
@@ -11,7 +14,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
-      if (error.status !== 401) {
+      if (error.status !== 401 && !req.context.get(QUIET)) {
         toast.error(describe(error, req.url));
       }
       return throwError(() => error);

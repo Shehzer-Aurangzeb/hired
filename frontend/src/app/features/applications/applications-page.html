@@ -56,7 +56,7 @@
         <p class="ml-auto text-[13px]">
           <span
             class="text-lg font-semibold tabular"
-            [class]="hitTarget() ? 'text-accent' : 'text-fg'"
+            [class]="hitTarget() ? 'text-ok' : 'text-fg'"
             >{{ today() }}</span
           >
           <span class="text-fg-subtle"> of </span>
@@ -90,7 +90,7 @@
             class="flex size-8 items-center justify-center rounded-full border-2 transition-colors duration-300"
             [class]="
               done
-                ? 'border-accent bg-accent text-ink-fg'
+                ? 'border-ok bg-ok text-ink-fg'
                 : 'border-line-strong/40 border-dashed'
             "
           >
@@ -103,7 +103,7 @@
 
       <p class="mt-2 flex flex-wrap items-center gap-x-2 text-[11px]">
         @if (streak()) {
-          <span class="stat-chip bg-accent-soft text-accent !py-0.5">
+          <span class="stat-chip bg-ok-soft text-ok !py-0.5">
             {{ streak() }}-day streak
           </span>
         }
@@ -130,7 +130,7 @@
           <p class="stat-label">Sent</p>
         </div>
         <div class="stat-lg" title="Anyone who came back to you, as a share of everything sent.">
-          <p class="stat-value" [class]="(replyRate() ?? 0) >= 20 ? 'text-accent' : 'text-fg'">
+          <p class="stat-value" [class]="(replyRate() ?? 0) >= 20 ? 'text-ok' : 'text-fg'">
             {{ replyRate() === null ? '—' : replyRate() }}<span class="text-fg-subtle text-sm font-normal">%</span>
           </p>
           <p class="stat-label">Reply rate</p>
@@ -258,7 +258,7 @@
               <td class="px-3 py-2.5">
                 <a
                   [routerLink]="['/applications', application.id]"
-                  class="hover:text-accent font-medium"
+                  class="hover:text-accent-fg font-medium"
                 >
                   {{ application.company }}
                 </a>
@@ -283,7 +283,7 @@
                         [class]="
                           n <= application.fit_score
                             ? application.fit_score >= 9
-                              ? 'bg-accent'
+                              ? 'bg-ok'
                               : application.fit_score >= 7
                                 ? 'bg-ink/55'
                                 : 'bg-line-strong'
@@ -358,7 +358,7 @@
             <div class="min-w-0 flex-1">
               <a
                 [routerLink]="['/applications', application.id]"
-                class="hover:text-accent text-[14px] font-medium"
+                class="hover:text-accent-fg text-[14px] font-medium"
               >
                 {{ application.company }}
               </a>

@@ -132,8 +132,9 @@
                 @if (!$last) {
                   <span class="bg-info/30 absolute top-6 left-[11px] h-[calc(100%-8px)] w-px" aria-hidden="true"></span>
                 }
+                <!-- ink-fg is white in light and near-black in dark; both clear AA on info. -->
                 <span
-                  class="bg-info text-white mono z-[1] flex size-[23px] shrink-0 items-center justify-center rounded-full !text-[11px]"
+                  class="bg-info text-ink-fg mono z-[1] flex size-[23px] shrink-0 items-center justify-center rounded-full !text-[11px]"
                   >{{ $index + 1 }}</span
                 >
                 <p class="pt-0.5 text-[13px] leading-snug">{{ stage }}</p>
@@ -148,17 +149,17 @@
       <div class="flex flex-col gap-3 px-3.5 py-3">
         @if (info().stack?.length) {
           <div>
-            <p class="stat-label text-royal mb-1.5 font-semibold">Stack</p>
+            <p class="stat-label text-fg-muted mb-1.5 font-semibold">Stack</p>
             <div class="flex flex-wrap gap-1.5">
               @for (tech of info().stack; track tech) {
-                <span class="chip border-royal/30 bg-royal-soft/70 text-royal text-[12px] font-medium">{{ tech }}</span>
+                <span class="chip border-line bg-surface text-fg-muted text-[12px] font-medium">{{ tech }}</span>
               }
             </div>
           </div>
         }
         @if (value('apply'); as apply) {
           <div>
-            <p class="stat-label text-accent mb-1 font-semibold">How to apply</p>
+            <p class="stat-label text-fg-muted mb-1 font-semibold">How to apply</p>
             <p class="text-[13px] leading-snug">
               {{ apply }}
               @if (linkIn(apply); as url) {

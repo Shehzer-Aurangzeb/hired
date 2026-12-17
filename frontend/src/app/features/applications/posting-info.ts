@@ -44,9 +44,9 @@ export class PostingInfoCard {
   /** Which facts show as tiles: the four that decide whether to apply lead. */
   /** Each headline fact gets its own colour so the four read apart at a glance. */
   readonly tint: Record<string, { box: string; label: string }> = {
-    pay: { box: 'bg-accent-soft/70', label: 'text-accent' },
+    pay: { box: 'bg-ok-soft/70', label: 'text-ok' },
     work_mode: { box: 'bg-info-soft/70', label: 'text-info' },
-    hours: { box: 'bg-royal-soft/70', label: 'text-royal' },
+    hours: { box: 'bg-surface', label: 'text-fg-muted' },
     years: { box: 'bg-warn-soft/70', label: 'text-warn' },
   };
 

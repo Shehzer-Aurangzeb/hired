@@ -1,0 +1,59 @@
+<div
+  class="border-line bg-bg rounded-card absolute right-0 z-30 mt-1 flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 border p-3.5 shadow-lg"
+  role="dialog"
+  aria-label="Draft reply"
+>
+  <header class="flex items-center gap-2">
+    <h3 class="section-title">Draft reply</h3>
+    <code class="text-fg-subtle font-mono text-[12px]">/answer-writer</code>
+    <button #close type="button" class="btn btn-ghost ml-auto !min-h-0 !px-1.5 !py-0.5 text-[12px]" (click)="closed.emit()">Close</button>
+  </header>
+
+  @if (running()) {
+    <p class="text-fg-muted flex items-center gap-2 text-[12px]" role="status">
+      <span class="bg-accent size-1.5 shrink-0 animate-pulse rounded-full" aria-hidden="true"></span>
+      <code class="font-mono">/answer-writer</code> is writing…
+    </p>
+  }
+
+  @if (parts().reply) {
+    <p class="bg-raised border-line max-h-64 overflow-y-auto rounded-md border p-2.5 text-[13px] leading-relaxed whitespace-pre-wrap">{{ parts().reply }}</p>
+    @if (parts().missing) {
+      <div class="text-fg-subtle text-[12px]">
+        <p class="label !mb-0.5">Missing facts</p>
+        <p class="whitespace-pre-wrap">{{ parts().missing }}</p>
+      </div>
+    }
+  } @else if (!running()) {
+    <p class="text-fg-muted text-[13px]">
+      No draft yet.
+      <button type="button" class="link" (click)="send(true)">Draft it again</button>
+    </p>
+  }
+
+  @if (sent().length) {
+    <ul class="flex flex-col items-end gap-1">
+      @for (said of sent(); track $index) {
+        <li class="bg-surface max-w-[85%] rounded-md px-2.5 py-1.5 text-[12px]">{{ said }}</li>
+      }
+    </ul>
+  }
+
+  <form class="flex gap-2" (submit)="$event.preventDefault(); send()">
+    <input
+      #field
+      class="field !py-1.5"
+      placeholder="What to change"
+      aria-label="What to change about the draft"
+      [value]="message()"
+      (input)="message.set($any($event.target).value)"
+      [disabled]="!mail().draft_session"
+    />
+    <button type="submit" class="btn btn-outline !min-h-0 !py-1.5" [disabled]="running() || !message().trim() || !mail().draft_session">Send</button>
+  </form>
+
+  <div class="flex items-center gap-3">
+    <button type="button" class="btn btn-primary !min-h-0 !py-1.5" [disabled]="running() || !parts().reply" (click)="use()">Use this draft</button>
+    <p class="text-fg-subtle text-[11px]">You send it. Hired never sends for you.</p>
+  </div>
+</div>

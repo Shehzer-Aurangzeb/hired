@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 from sqlmodel import select
 
+from . import mail
 from .db import SessionDep
 from .models import ParsedJd
 from .outreach import Contact, Info

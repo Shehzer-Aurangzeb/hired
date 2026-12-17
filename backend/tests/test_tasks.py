@@ -349,18 +349,47 @@ def test_an_outdated_claude_says_to_update(monkeypatch):
     assert "claude update" in providers.ClaudeCode("claude-opus-5-5").plain(said)
 
 
+def _fake_claude(folder, version):
+    folder.mkdir(parents=True)
+    binary = folder / "claude"
+    binary.write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
+    binary.chmod(0o755)
+    return str(binary)
+
+
 def test_the_newest_claude_on_path_wins(monkeypatch, tmp_path):
-    for name, version in (("old", "2.1.109"), ("new", "2.1.319")):
-        (tmp_path / name).mkdir()
-        binary = tmp_path / name / "claude"
-        binary.write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
-        binary.chmod(0o755)
+    _fake_claude(tmp_path / "old", "2.1.109")
+    new = _fake_claude(tmp_path / "new", "2.1.319")
     monkeypatch.setenv("PATH", f"{tmp_path / 'old'}:{tmp_path / 'new'}")
-    providers._newest_claude.cache_clear()
-    try:
-        assert providers._newest_claude() == str(tmp_path / "new" / "claude")
-    finally:
-        providers._newest_claude.cache_clear()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(providers, "INSTALL_DIRS", ())
+    monkeypatch.setattr(providers, "_found", None)
+    assert providers._newest_claude() == new
+
+
+def test_claude_under_another_nvm_node_is_found(monkeypatch, tmp_path):
+    # Hired started while nvm had a Node version active that has no claude.
+    home = tmp_path / "home"
+    (home / ".nvm/versions/node/v24.0.0/bin").mkdir(parents=True)
+    installed = _fake_claude(home / ".nvm/versions/node/v22.21.1/bin", "2.1.319")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(providers, "INSTALL_DIRS", (".nvm/versions/node/*/bin",))
+    monkeypatch.setattr(providers, "_found", None)
+    assert providers._newest_claude() == installed
+
+
+def test_a_miss_is_not_remembered(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(providers, "INSTALL_DIRS", ())
+    monkeypatch.setattr(providers, "_found", None)
+    monkeypatch.setattr(providers.get_settings(), "claude_path", "")
+    with pytest.raises(HTTPException) as missing:
+        providers.claude_binary()
+    assert missing.value.status_code == 503 and "No restart needed" in missing.value.detail
+    installed = _fake_claude(tmp_path / "bin", "2.1.319")
+    assert providers.claude_binary() == installed
 
 
 def test_a_revision_carries_the_notes_and_the_last_proposal(client, monkeypatch, tmp_path):

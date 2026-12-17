@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,10 +17,10 @@ from pydantic import BaseModel, Field
 import difflib
 from datetime import timedelta
 
-from sqlmodel import select
+from sqlmodel import Session, select
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import applications, artifacts, auth, fit, generate, outreach, providers, tasks
+from . import applications, artifacts, auth, db, fit, generate, gmail, mail, outreach, providers, runs, tasks
 from .db import SessionDep, init_db
 from .models import Profile, ValidationResult
 from .profile_parser import ProfileError, parse_text, replace_bullet_text, validate_text
@@ -33,16 +34,25 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    if settings.demo:
+    runs.recover(db.engine)
+    if not settings.demo:
+        # Mail stored before sorting existed, or before a rule changed.
+        with Session(db.engine) as session:
+            mail.sort_safely(session)
+    else:
         import asyncio
 
         from . import demo
-        from .db import engine
 
         # In a thread: seeding prints real PDFs, and Playwright's sync API
         # refuses to run inside the event loop this lifespan is running on.
-        await asyncio.to_thread(demo.seed, engine)
+        await asyncio.to_thread(demo.seed, db.engine)
+    stop = threading.Event()
+    if gmail.background and not settings.demo:
+        threading.Thread(target=gmail.every, args=(stop, db.engine), name="gmail-sync", daemon=True).start()
     yield
+    stop.set()
+    runs.cancel_all(db.engine)
 
 
 # No /docs or /openapi.json: they would expose the API map without auth.
@@ -80,6 +90,18 @@ def health() -> dict[str, str]:
 
 # Auth on the router so new routes cannot forget it.
 api = APIRouter(prefix="/api", dependencies=[Depends(auth.require_session)])
+
+
+class Badge(BaseModel):
+    count: int = Field(ge=0)
+    # Needs action now: the badge turns orange. See GLOSSARY.md.
+    hot: bool = False
+
+
+@api.get("/nav/counts")
+def nav_counts() -> dict[str, Badge]:
+    """Menu badges by page key (core/pages.ts). Each page feature adds its own key here."""
+    return {}
 
 
 @api.get("/profile/template")
@@ -400,8 +422,11 @@ api.include_router(outreach.router)
 api.include_router(providers.router)
 api.include_router(fit.router)
 api.include_router(generate.router)
+api.include_router(runs.router)
 
 app.include_router(auth.router)
+app.include_router(gmail.router)
+app.include_router(mail.router)
 app.include_router(api)
 
 

@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 
 import { authGuard, guestGuard } from './core/auth.guard';
+import { PAGES } from './core/pages';
 import { profileGuard, setupGuard } from './core/profile.guard';
 
 export const routes: Routes = [
@@ -53,6 +54,15 @@ export const routes: Routes = [
     title: 'Settings · hired',
     loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
   },
+  // Hub pages not built yet share one placeholder that shows their name.
+  ...PAGES.filter((page) => page.placeholder).map((page) => ({
+    path: page.route.slice(1),
+    canActivate: [authGuard, profileGuard],
+    title: `${page.label} · hired`,
+    data: { label: page.label },
+    loadComponent: () =>
+      import('./features/placeholder/placeholder-page').then((m) => m.PlaceholderPage),
+  })),
   { path: '', pathMatch: 'full', redirectTo: 'generate' },
   { path: '**', redirectTo: 'generate' },
 ];

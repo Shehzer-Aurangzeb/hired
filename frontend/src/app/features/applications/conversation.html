@@ -1,0 +1,186 @@
+@if (threads().length) {
+  <!-- No overflow-hidden: the draft chat popover and kind menus hang below their row. -->
+  <section class="card mb-3">
+    <header class="card-head">
+      <h2 class="section-title">Conversation</h2>
+      <span class="chip border-line bg-surface text-fg-muted">{{ count() }}</span>
+      @if (status(); as s) {
+        <span class="ml-auto truncate text-[12px]" [class]="s.yours ? 'text-accent-fg font-semibold' : 'text-fg-muted'">{{ s.text }}</span>
+      }
+    </header>
+
+    <div class="divide-line divide-y">
+      @for (t of threads(); track t.thread_id) {
+        @let theirs = newestTheirs(t);
+        @let shown = open().has(t.thread_id);
+        @let reply = replyTo(t);
+        @let newest = last(t);
+        <article>
+          <button
+            type="button"
+            class="hover:bg-surface/60 flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors"
+            [attr.aria-expanded]="shown"
+            [attr.aria-controls]="'thread-' + t.thread_id"
+            (click)="toggle(t)"
+          >
+            <app-icon
+              name="chevron-right"
+              [size]="14"
+              class="text-fg-subtle shrink-0 transition-transform duration-150"
+              [class.rotate-90]="shown"
+            />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="truncate text-[13px] font-medium" [title]="t.subject">{{ t.subject || '(no subject)' }}</span>
+              @if (!shown) {
+                <span class="text-fg-muted truncate text-[12px]">
+                  {{ newest.from_me ? 'You' : newest.from_name || newest.from_address }}: {{ preview(newest) }}
+                </span>
+              }
+            </span>
+            @if (t.messages.length > 1) {
+              <span class="text-fg-subtle shrink-0 text-[11px] tabular-nums" [title]="t.messages.length + ' messages'">{{ t.messages.length }}</span>
+            }
+            @if (theirs) {
+              <span
+                class="flex shrink-0 items-center gap-1.5 text-[11px] tracking-wide uppercase"
+                [class]="theirs.needs_reply ? 'text-accent-fg font-semibold' : 'text-fg-muted'"
+              >
+                <span class="size-1.5 shrink-0 rounded-full" [class]="theirs.needs_reply ? 'bg-accent' : 'bg-line-strong'" aria-hidden="true"></span>
+                {{ kindLabel(theirs) }}
+                @if (theirs.needs_reply) {
+                  <span class="sr-only">, needs a reply</span>
+                }
+              </span>
+            }
+            <time class="text-fg-subtle w-14 shrink-0 text-right text-[12px]" [attr.datetime]="t.last">{{ day(t.last) }}</time>
+          </button>
+
+          @if (shown) {
+            <ol [id]="'thread-' + t.thread_id" class="flex flex-col gap-3 px-3.5 pt-1 pb-4 sm:pl-9">
+              @if (t.messages.length > 1 && !earlier().has(t.thread_id)) {
+                <li class="self-center">
+                  <button type="button" class="link text-fg-muted text-[12px]" (click)="showEarlier(t)">
+                    Show {{ t.messages.length - 1 }} earlier {{ t.messages.length === 2 ? 'message' : 'messages' }}
+                  </button>
+                </li>
+              }
+              @for (m of visible(t); track m.id) {
+                @let folded = long(m) && !unfolded().has(m.id);
+                <li class="flex max-w-[85%] flex-col gap-1" [class]="m.from_me ? 'items-end self-end' : 'items-start self-start'">
+                  <div class="text-fg-subtle flex items-center gap-1.5 text-[11px]">
+                    <span class="text-fg-muted font-medium">{{ m.from_me ? 'You' : m.from_name || m.from_address }}</span>
+                    <time [attr.datetime]="m.received">{{ time(m.received) }}</time>
+                    @if (!m.from_me) {
+                      <div class="relative" data-kind-menu>
+                        <button
+                          type="button"
+                          class="hover:bg-surface hover:text-fg flex items-center rounded p-0.5"
+                          [attr.aria-expanded]="kindMenu() === m.id"
+                          [attr.aria-label]="'Change kind, now ' + kindLabel(m)"
+                          [title]="'Kind: ' + kindLabel(m) + '. Change kind'"
+                          (click)="toggleKindMenu(m)"
+                        >
+                          <app-icon name="more" [size]="13" />
+                        </button>
+                        @if (kindMenu() === m.id) {
+                          <div class="card absolute left-0 z-20 mt-1 w-44 p-1 shadow-lg" role="group" aria-label="Change kind">
+                            <p class="label !mb-0 px-2.5 pt-1.5 pb-1" aria-hidden="true">Change kind</p>
+                            @for (k of kindOptions; track k[0]) {
+                              <button type="button" class="menu-item !py-1.5" [attr.aria-pressed]="m.kind === k[0]" (click)="changeKind(m, k[0])">
+                                <span class="flex-1">{{ k[1] }}</span>
+                                @if (m.kind === k[0]) {
+                                  <app-icon name="check" [size]="13" />
+                                }
+                              </button>
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                  <div
+                    class="rounded-card px-3 py-2 text-[13px] leading-relaxed break-words"
+                    [class]="m.from_me ? 'bg-surface' : 'bg-raised ring-line ring-1'"
+                  >
+                    <p class="whitespace-pre-wrap" [class.line-clamp-8]="folded">{{ m.text }}</p>
+                    @if (folded) {
+                      <button type="button" class="link text-fg-muted mt-1 text-[12px]" (click)="unfold(m)">Show more</button>
+                    }
+                  </div>
+                </li>
+              }
+
+              @let usedDraft = reply && reply.draft_used_at && reply.draft;
+              @let rejectable = newest.kind === 'rejection' && application().status !== 'rejected';
+              @if (usedDraft) {
+                <li class="flex max-w-[85%] flex-col items-end gap-1 self-end">
+                  <span class="text-fg-subtle text-[11px] font-medium">{{ reply.marked_sent_at ? 'Draft, marked sent' : 'Draft' }}</span>
+                  <p class="rounded-card border-line-strong text-fg-muted border border-dashed px-3 py-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap">{{ draftText(reply) }}</p>
+                </li>
+              }
+
+              @if (reply || rejectable) {
+                <li class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  @if (rejectable) {
+                    <button
+                      type="button"
+                      class="btn btn-outline hover:text-danger !min-h-0 !px-2 !py-1 text-[12px]"
+                      [disabled]="saving()"
+                      (click)="rejected.emit()"
+                    >
+                      Mark rejected
+                    </button>
+                  }
+                  @if (reply) {
+                    @if (usedDraft) {
+                      @if (reply.kind === 'linkedin_message') {
+                        @if (reply.linkedin_url) {
+                          <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" (click)="openLinkedIn(reply)">Copy and open LinkedIn</button>
+                        } @else {
+                          <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" (click)="copyReply(reply)">Copy reply</button>
+                        }
+                        @if (reply.marked_sent_at) {
+                          <span class="chip">Sent</span>
+                        } @else {
+                          <button type="button" class="btn btn-ghost !min-h-0 !px-2 !py-1 text-[12px]" (click)="markSent(reply)">Mark sent</button>
+                        }
+                      } @else {
+                        <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" title="Opens the thread and copies the reply" (click)="openGmail(reply)">Open in Gmail</button>
+                        <button type="button" class="btn btn-ghost !min-h-0 !px-2 !py-1 text-[12px]" (click)="openCompose(reply)">Open as new email</button>
+                      }
+                    }
+                    <div class="relative" data-draft>
+                      <button
+                        type="button"
+                        class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]"
+                        [attr.aria-expanded]="drafting() === reply.id"
+                        (click)="openDraft(reply, $any($event.currentTarget))"
+                      >
+                        @if (writing(reply)) {
+                          <span class="bg-accent size-1.5 animate-pulse rounded-full" aria-hidden="true"></span>
+                          Drafting…
+                        } @else {
+                          Draft reply
+                        }
+                        <code class="font-mono text-[11.5px]">/answer-writer</code>
+                      </button>
+                      @if (chats().has(reply.id)) {
+                        <app-draft-chat
+                          [class.hidden]="drafting() !== reply.id"
+                          [mail]="reply"
+                          [open]="drafting() === reply.id"
+                          (changed)="replaceMail($event)"
+                          (closed)="closeDraft()"
+                        />
+                      }
+                    </div>
+                  }
+                </li>
+              }
+            </ol>
+          }
+        </article>
+      }
+    </div>
+  </section>
+}

@@ -20,7 +20,7 @@ import { Icon } from './icon';
         >
           <span
             class="mt-0.5 shrink-0"
-            [class]="toast.kind === 'error' ? 'text-danger' : 'text-accent'"
+            [class]="toast.kind === 'error' ? 'text-danger' : 'text-ok'"
           >
             <app-icon [name]="toast.kind === 'error' ? 'alert' : 'check'" />
           </span>

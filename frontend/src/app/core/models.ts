@@ -1,3 +1,11 @@
+// ---------- nav ----------
+
+/** One menu badge, from GET /api/nav/counts. Hot turns it orange (GLOSSARY.md). */
+export interface Badge {
+  count: number;
+  hot: boolean;
+}
+
 // ---------- profile ----------
 
 export interface Meta {
@@ -521,6 +529,61 @@ export interface Application {
   outreach: Contact[];
 }
 
+/** Null until sorted (or while the model step has it). See backend/app/mail.py. */
+export type MailKind = 'interview' | 'rejection' | 'recruiter' | 'linkedin_message' | 'linkedin_accept' | 'other';
+
+export const MAIL_KIND_LABELS: Record<MailKind, string> = {
+  interview: 'Interview',
+  rejection: 'Rejection',
+  recruiter: 'Recruiter',
+  linkedin_message: 'LinkedIn message',
+  linkedin_accept: 'LinkedIn accept',
+  other: 'Other',
+};
+
+/** A synced email as the API lists it: no body. */
+export interface MailItem {
+  id: number;
+  gmail_id: string;
+  thread_id: string;
+  from_name: string;
+  from_address: string;
+  subject: string;
+  received: string;
+  kind: MailKind | null;
+  sorted_by: 'rule' | 'model' | 'you' | null;
+  rule: string;
+  application_id: number | null;
+  needs_reply: boolean;
+  /** Shehzar's own message: never has a kind. */
+  from_me: boolean;
+  linkedin_person: string;
+  linkedin_company: string;
+  linkedin_url: string;
+  /** answer-writer's text: the reply, then missing facts below a line `---`. */
+  draft: string | null;
+  draft_session: string;
+  /** The newest answer-writer run for this email; a reopened page rejoins it while it runs. */
+  draft_run: number | null;
+  draft_used_at: string | null;
+  marked_sent_at: string | null;
+}
+
+/** A message in the conversation card: only what it added (quoted history stripped). */
+export interface MailMessage extends MailItem {
+  text: string;
+}
+
+/** One Gmail thread about an application, its messages oldest to newest. */
+export interface MailThread {
+  thread_id: string;
+  /** Without Re: / Fwd:. */
+  subject: string;
+  /** When its newest message arrived. */
+  last: string;
+  messages: MailMessage[];
+}
+
 /** What the posting says, one fact per field. */
 export interface PostingInfo {
   posted: string;
@@ -580,4 +643,25 @@ export interface Artifact {
   /** Banned phrases found in the text. Only on a freshly written one: it is a
    *  verdict on today's rules, not a fact about the artifact. */
   flags?: Flag[];
+}
+
+// ---------- skill runs ----------
+
+export type RunStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted';
+
+/** One run in GET /api/runs: no output, only what the Runs list needs. */
+export interface RunItem {
+  id: number;
+  skill: string;
+  args: string;
+  status: RunStatus;
+  started_at: string;
+  finished_at: string | null;
+  exit_code: number | null;
+}
+
+/** One run from GET /api/runs/{id}, with its readable output. */
+export interface SkillRun extends RunItem {
+  output: string;
+  error: string;
 }
