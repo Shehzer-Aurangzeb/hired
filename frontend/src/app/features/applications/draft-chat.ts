@@ -17,15 +17,10 @@ import {
 import { ApplicationsService } from '../../core/applications.service';
 import { MailItem, SkillRun } from '../../core/models';
 import { RunsService } from '../../core/runs.service';
+import { splitDraft } from '../../core/reply.service';
 import { ToastService } from '../../core/toast.service';
 
 const POLL_MS = 2000;
-
-/** answer-writer's text: the reply above a line that is exactly `---`, missing facts below it. */
-export function splitDraft(text: string | null): { reply: string; missing: string } {
-  const [reply, ...rest] = (text ?? '').split(/^---[ \t]*$/m);
-  return { reply: reply.trim(), missing: rest.join('---').trim() };
-}
 
 /**
  * The draft chat popover on an email row: the current draft on top, the chat

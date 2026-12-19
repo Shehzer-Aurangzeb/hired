@@ -77,8 +77,8 @@
             } @else {
               <a
                 [routerLink]="page.route"
-                routerLinkActive="active"
-                ariaCurrentWhenActive="page"
+                [class.active]="isActive(page)"
+                [attr.aria-current]="isActive(page) ? 'page' : null"
                 class="nav-item"
                 (click)="closeMenu(true)"
               >
@@ -95,7 +95,7 @@
 
       <!-- Footer status, as the Nav artboard draws it: Gmail's sync line, then the run log. -->
       <div class="mt-auto flex flex-col gap-1">
-        @if (runs.runs().length || gmailLine()) {
+        @if (runs.runs().length || work.jobs().length || gmailLine()) {
           <div class="card text-fg-muted flex flex-col gap-1.5 px-2.5 py-2 text-[12px]">
             @if (gmailLine(); as line) {
               <a routerLink="/settings" class="hover:text-fg flex items-center gap-2" [class.text-warn]="line.warn"
@@ -104,8 +104,8 @@
                 {{ line.text }}
               </a>
             }
-            @if (runs.runs().length) {
-              <button type="button" class="hover:text-fg flex flex-col gap-1.5 text-left" aria-haspopup="dialog" (click)="runs.open()">
+            @if (runs.runs().length || work.jobs().length) {
+              <button type="button" class="hover:text-fg flex flex-col gap-1.5 text-left" aria-haspopup="dialog" (click)="openLog()">
                 @for (run of runs.running(); track run.id) {
                   <span class="flex items-center gap-2">
                     <span class="bg-accent size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
@@ -115,6 +115,21 @@
                   <span class="flex items-center gap-2">
                     <span class="bg-line-strong size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
                     Run log
+                  </span>
+                }
+                @for (job of work.jobs(); track job.id) {
+                  @if (job.status === 'running') {
+                    <span class="flex min-w-0 items-center gap-2">
+                      <span class="bg-accent size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
+                      <span class="truncate">{{ jobState(job) }} · {{ job.company }}</span>
+                    </span>
+                  }
+                }
+                @if (work.waiting().length; as n) {
+                  <span class="flex items-center gap-2">
+                    <span class="bg-accent size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
+                    {{ n === 1 ? 'Posting' : 'Postings' }} to paste
+                    <span class="nav-badge hot ml-auto">{{ n }}</span>
                   </span>
                 }
               </button>

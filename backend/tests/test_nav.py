@@ -39,8 +39,13 @@ def test_counts_need_sign_in(client):
     assert client.get("/api/nav/counts").status_code == 401
 
 
-def test_counts_are_empty_until_a_page_adds_one(client):
+def test_an_empty_day_badges_today_with_the_apply_row(client):
     client.post("/api/auth/login", json={"password": PASSWORD})
     response = client.get("/api/nav/counts")
     assert response.status_code == 200
-    assert response.json() == {}
+    # Nothing waits on him: the apply goal is no badge.
+    assert response.json() == {"today": {"count": 0, "hot": False}, "oss": {"count": 0, "hot": False},
+                               "events": {"count": 0, "hot": False},
+                               "interviews": {"count": 0, "hot": False},
+                               "outreach": {"count": 0, "hot": False}, "jobs": {"count": 0, "hot": False},
+                               "startups": {"count": 0, "hot": False}}

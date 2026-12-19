@@ -1,0 +1,174 @@
+<div class="mx-auto flex max-w-6xl flex-col gap-5 px-4 pt-7 pb-12 sm:px-9">
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div class="flex flex-col gap-1.5">
+      <h1 class="text-[28px] leading-tight font-semibold tracking-tight">Jobs</h1>
+      @if (tab === 'startups') {
+        @if (startups(); as p) {
+          <span class="text-fg-muted text-[13px] tabular-nums">
+            {{ p.header.open }} open{{ p.header.last_scout ? ' · last scout ' + day(p.header.last_scout) : '' }}
+          </span>
+        }
+      } @else if (page(); as p) {
+        <span class="text-fg-muted text-[13px] tabular-nums">
+          {{ p.header.count }} to triage{{ p.header.last_search ? ' · last search ' + day(p.header.last_search) : '' }}
+        </span>
+      }
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a class="btn btn-outline" routerLink="/generate">Paste a posting</a>
+      @if (tab === 'startups') {
+        <app-run-button skill="startup-scout" />
+      } @else {
+        <app-run-button skill="job-search" />
+      }
+    </div>
+  </header>
+
+  <nav class="bg-surface flex gap-0.5 self-start rounded-[9px] p-[3px]" aria-label="Jobs tabs">
+    @for (t of [
+      { label: 'Matches', link: '/jobs', count: page()?.header?.count },
+      { label: 'Startups', link: '/jobs/startups', count: startups()?.header?.open },
+      { label: 'Boards', link: '/jobs/boards', count: enabledBoards() }
+    ]; track t.link) {
+      <a
+        [routerLink]="t.link"
+        routerLinkActive="bg-raised ring-line text-fg font-medium ring-1"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+        class="text-fg-muted hover:text-fg flex h-[30px] items-center rounded-[7px] px-3 text-[13px]"
+      >
+        {{ t.label }}
+        @if (t.count !== undefined) {
+          <span class="text-fg-subtle ml-1.5 font-normal tabular-nums">{{ t.count }}</span>
+        }
+      </a>
+    }
+  </nav>
+
+  @if (tab === 'startups') {
+    @if (startups(); as p) {
+      <app-startups-tab [page]="p" (removed)="dropStartup($event)" (changed)="startupsChanged()" />
+    } @else if (startupsFailed()) {
+      <p class="text-danger text-[13px]" role="alert">Could not load Startups. <button type="button" class="underline" (click)="load()">Try again</button></p>
+    }
+  } @else if (tab === 'boards') {
+    <!-- After a save, a failed reload shows above the list it could not refresh. -->
+    @if (boardsFailed()) {
+      <p class="text-danger mb-3 text-[13px]" role="alert">Could not load Boards. <button type="button" class="underline" (click)="loadBoards()">Try again</button></p>
+    }
+    @if (boards(); as b) {
+      <app-boards-tab [boards]="b" (changed)="loadBoards()" />
+    }
+  } @else {
+    @if (page(); as p) {
+      @if (selected(); as s) {
+        <div class="flex flex-wrap items-start gap-5">
+          <ul class="flex max-w-[400px] flex-[1_1_300px] flex-col gap-1.5" aria-label="Matches">
+            @for (m of p.matches; track m.id) {
+              <li>
+                <button
+                  type="button"
+                  [id]="'match-' + m.id"
+                  class="bg-raised flex w-full cursor-pointer flex-col gap-[5px] rounded-[11px] border px-[15px] py-[13px] text-left"
+                  [class]="m.id === s.id ? 'border-ink ring-ink ring-1' : 'border-line'"
+                  [attr.aria-pressed]="m.id === s.id"
+                  (click)="selectedId.set(m.id)"
+                >
+                  <span class="flex w-full justify-between gap-2">
+                    <span class="text-fg-muted text-[12.5px]">{{ m.company }}</span>
+                    <span class="rounded-[5px] px-2 py-[3px] text-[11px] font-medium tabular-nums" [class]="tone(m)">{{ m.rating }}</span>
+                  </span>
+                  <span class="text-[14.5px] leading-[1.3] font-medium">{{ m.role }}</span>
+                  <span class="text-fg-subtle text-[11.5px] tabular-nums">{{ m.where ? m.where + ' · ' : '' }}{{ m.source }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+
+          <article class="card min-w-0 flex-[999_1_440px] overflow-hidden rounded-[14px]">
+            <div class="flex flex-col gap-[18px] px-6.5 py-5.5">
+              <div class="flex flex-col gap-1.5">
+                <span class="text-fg-muted text-[13px]">{{ s.company }} · {{ s.source }}{{ s.posted ? ' · ' + s.posted : '' }}</span>
+                <h2 class="text-[22px] leading-[1.25] font-semibold tracking-tight">{{ s.role }}</h2>
+                <div class="mt-1 flex flex-wrap gap-1.5">
+                  <span class="rounded-[5px] px-2 py-[3px] text-[11px] font-medium tabular-nums" [class]="tone(s)">{{ s.rating }}</span>
+                  @if (s.where) {
+                    <span class="bg-surface text-fg-muted rounded-[5px] px-2 py-[3px] text-[11.5px] tabular-nums">{{ s.where }}</span>
+                  }
+                  @if (s.pay) {
+                    <span class="bg-surface text-fg-muted rounded-[5px] px-2 py-[3px] text-[11.5px] tabular-nums">{{ s.pay }}</span>
+                  }
+                </div>
+              </div>
+              @if (s.why_fits || s.watch_out) {
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-[18px]">
+                  @if (s.why_fits) {
+                    <div class="flex flex-col gap-2">
+                      <span class="text-ok text-[11px] font-medium tracking-[0.04em] uppercase">Why it fits</span>
+                      <p class="text-[14px] leading-[1.55]">{{ s.why_fits }}</p>
+                    </div>
+                  }
+                  @if (s.watch_out) {
+                    <div class="flex flex-col gap-2">
+                      <span class="text-accent-fg text-[11px] font-medium tracking-[0.04em] uppercase">Watch out</span>
+                      <p class="text-[14px] leading-[1.55]">{{ s.watch_out }}</p>
+                    </div>
+                  }
+                </div>
+              }
+              @if (s.how_to_apply) {
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-fg-subtle text-[11px] font-medium tracking-[0.04em] uppercase">How to apply</span>
+                  <p class="text-[14px] leading-[1.55]">{{ s.how_to_apply }}</p>
+                </div>
+              }
+            </div>
+            <div class="bg-surface border-line flex flex-wrap items-center gap-2 border-t px-6.5 py-3.5">
+              <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="keep(s, true)">
+                Keep and make CV <kbd class="font-mono text-[11px] opacity-70" title="Shift+K">⇧K</kbd>
+              </button>
+              <button type="button" class="btn btn-outline" [disabled]="busy()" (click)="keep(s, false)">Keep only</button>
+              <button type="button" class="btn btn-outline" [disabled]="busy()" (click)="skip(s)">
+                Skip <kbd class="text-fg-subtle font-mono text-[11px]">D</kbd>
+              </button>
+              <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="openBlock(blockDialog)">Skip company…</button>
+              <a class="ml-auto text-[13px] hover:underline" [href]="s.url" target="_blank" rel="noopener">Open posting</a>
+            </div>
+
+            <dialog
+              #blockDialog
+              class="block-dialog rounded-card border-line bg-raised text-fg m-auto w-[min(26rem,92vw)] border p-0"
+              aria-labelledby="block-title"
+            >
+              <form class="flex flex-col gap-4 p-5" (submit)="$event.preventDefault(); block(s, blockDialog)">
+                <div class="flex flex-col gap-1">
+                  <h2 id="block-title" class="text-[15px] font-semibold">Skip {{ s.company }}?</h2>
+                  <p class="text-fg-muted text-[13px]">No role there will come back. Say why, for the record.</p>
+                </div>
+                <div>
+                  <label class="label" for="block-reason">Reason</label>
+                  <input
+                    id="block-reason"
+                    class="field"
+                    autocomplete="off"
+                    required
+                    [value]="reason()"
+                    (input)="reason.set($any($event.target).value)"
+                  />
+                </div>
+                <div class="flex justify-end gap-2">
+                  <button type="button" class="btn btn-ghost" (click)="blockDialog.close()">Cancel</button>
+                  <button type="submit" class="btn btn-primary" [disabled]="busy() || !reason().trim()">Skip company</button>
+                </div>
+              </form>
+            </dialog>
+          </article>
+        </div>
+      } @else {
+        <p class="text-fg-subtle text-[13px]">Nothing to triage. Run <code class="font-mono text-[12.5px]">/job-search</code> for new matches.</p>
+      }
+    } @else if (failed()) {
+      <p class="text-danger text-[13px]" role="alert">Could not load Jobs. <button type="button" class="underline" (click)="load()">Try again</button></p>
+    }
+  }
+</div>

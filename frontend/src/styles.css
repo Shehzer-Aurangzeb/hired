@@ -422,6 +422,7 @@
   /* Fades the page towards bg: lighter in light mode, darker in dark. */
   .run-log::backdrop,
   .palette::backdrop,
+  .block-dialog::backdrop,
   .nav-scrim {
     background: color-mix(in srgb, var(--color-bg) 70%, transparent);
   }

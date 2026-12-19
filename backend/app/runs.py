@@ -12,6 +12,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
@@ -92,6 +93,19 @@ class StartBody(BaseModel):
     args: str = ""
 
 
+def internal(args: str) -> bool:
+    """A run Hired starts about a skill (a summary, a skill change turn), not the skill's own work.
+    It is logged and holds the skill's lock, but is never the skill's last run."""
+    return args == "summarize" or args.startswith("change:")
+
+
+def last_done(session: Session, skill: str) -> datetime | None:
+    """When the skill's own newest done run finished (UTC), or None."""
+    done = session.exec(select(SkillRun).where(SkillRun.skill == skill, SkillRun.status == "done")
+                        .order_by(col(SkillRun.finished_at).desc()))
+    return next((r.finished_at for r in done if not internal(r.args)), None)
+
+
 class RunItem(BaseModel):
     id: int
     skill: str
@@ -100,6 +114,7 @@ class RunItem(BaseModel):
     started_at: str
     finished_at: str | None
     exit_code: int | None
+    internal: bool = False
 
 
 class RunOut(RunItem):
@@ -109,7 +124,8 @@ class RunOut(RunItem):
 
 def _item(row: SkillRun, out=RunItem):
     fields = row.model_dump()
-    return out(**{**fields, "started_at": stamp(row.started_at), "finished_at": stamp(row.finished_at)})
+    return out(**{**fields, "started_at": stamp(row.started_at), "finished_at": stamp(row.finished_at),
+                  "internal": internal(row.args)})
 
 
 @router.get("/skills")
@@ -138,15 +154,20 @@ def start(body: StartBody, session: SessionDep):
 
 # Called with (engine, final text, Claude session id) when a run ends done.
 OnDone = Callable[[Engine, str, str], None]
+# Per skill: called with the engine after any run of it ends done, after the
+# caller's own on_done. A module registers here at import (oss.py does).
+AFTER_RUN: dict[str, Callable[[Engine], None]] = {}
 
 
 def launch(session: Session, skill: str, prompt: str, args: str = "", resume: str = "",
-           on_done: OnDone | None = None, allowed_tools: list[str] = ALLOWED_TOOLS) -> RunOut:
+           on_done: OnDone | None = None, allowed_tools: list[str] = ALLOWED_TOOLS,
+           after_run: bool = True) -> RunOut:
     """
     Starts one run of `skill` with `prompt` as Claude's message, or continues
     Claude session `resume` with it. `on_done` runs only when the run ends
     done, before its row says so. `allowed_tools` narrows the allowlist for a
     run that reads someone else's text; DENIED_TOOLS always applies.
+    `after_run=False` skips the skill's AFTER_RUN hook (a summary run imports nothing).
     """
     folder = job_search()
     # An exact folder name, so "../x" or "a/b" can never match.
@@ -162,6 +183,8 @@ def launch(session: Session, skill: str, prompt: str, args: str = "", resume: st
         "--output-format", "stream-json", "--verbose",
         "--setting-sources", "project",
         "--permission-mode", "dontAsk",
+        # The skills cd here to run app.cli; dontAsk refuses a cd outside the run's dirs.
+        "--add-dir", str(Path(__file__).resolve().parents[1]),
         "--allowedTools", *allowed_tools,
         "--disallowedTools", *DENIED_TOOLS,
     ]
@@ -177,11 +200,12 @@ def launch(session: Session, skill: str, prompt: str, args: str = "", resume: st
         )
         if session.exec(busy).first():
             raise HTTPException(409, f"/{skill} is already running.")
-        row = _spawn(session, SkillRun(skill=skill, args=args), command, folder, on_done)
+        row = _spawn(session, SkillRun(skill=skill, args=args), command, folder, on_done, after_run)
     return _item(row, RunOut)
 
 
-def _spawn(session: Session, row: SkillRun, command: list[str], folder: Path, on_done: OnDone | None) -> SkillRun:
+def _spawn(session: Session, row: SkillRun, command: list[str], folder: Path, on_done: OnDone | None,
+           after_run: bool = True) -> SkillRun:
     # The row first, so a process never runs without one.
     session.add(row)
     session.flush()
@@ -205,7 +229,7 @@ def _spawn(session: Session, row: SkillRun, command: list[str], folder: Path, on
     session.commit()
     session.refresh(row)
     _processes[row.id] = process
-    threading.Thread(target=_watch, args=(session.get_bind(), row.id, process, on_done), daemon=True).start()
+    threading.Thread(target=_watch, args=(session.get_bind(), row.id, process, on_done, row.skill if after_run else ""), daemon=True).start()
     return row
 
 
@@ -290,7 +314,7 @@ def _is_our_claude(pid: int) -> bool:
     return "stream-json" in words and any(Path(word).name == "claude" for word in words)
 
 
-def _watch(engine: Engine, run_id: int, process: subprocess.Popen, on_done: OnDone | None = None) -> None:
+def _watch(engine: Engine, run_id: int, process: subprocess.Popen, on_done: OnDone | None = None, skill: str = "") -> None:
     lines: list[str] = []
     result: dict = {}
     try:
@@ -311,6 +335,12 @@ def _watch(engine: Engine, run_id: int, process: subprocess.Popen, on_done: OnDo
             on_done(engine, str(result.get("result") or ""), result.get("session_id", ""))
         except Exception as exc:
             ok, error = False, f"Hired could not save the result: {exc!r}"
+    if ok and (after := AFTER_RUN.get(skill)) and _status(engine, run_id) == "running":
+        # Also before done; a failing hook is logged and never fails the run.
+        try:
+            after(engine)
+        except Exception as exc:
+            lines.append(f"! Hired's after-run step failed: {exc!r}")
     _save(engine, run_id, output="\n".join(lines), status="done" if ok else "failed",
           exit_code=code, error=error, finished_at=now(), session_id=result.get("session_id", ""))
     # Only after the save: until then a cancel sees the exited process and leaves the row alone.

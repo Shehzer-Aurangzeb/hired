@@ -135,9 +135,9 @@
                     @if (usedDraft) {
                       @if (reply.kind === 'linkedin_message') {
                         @if (reply.linkedin_url) {
-                          <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" (click)="openLinkedIn(reply)">Copy and open LinkedIn</button>
+                          <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" (click)="send.openLinkedIn(reply)">Copy and open LinkedIn</button>
                         } @else {
-                          <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" (click)="copyReply(reply)">Copy reply</button>
+                          <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" (click)="send.copyReply(reply)">Copy reply</button>
                         }
                         @if (reply.marked_sent_at) {
                           <span class="chip">Sent</span>
@@ -145,8 +145,8 @@
                           <button type="button" class="btn btn-ghost !min-h-0 !px-2 !py-1 text-[12px]" (click)="markSent(reply)">Mark sent</button>
                         }
                       } @else {
-                        <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" title="Opens the thread and copies the reply" (click)="openGmail(reply)">Open in Gmail</button>
-                        <button type="button" class="btn btn-ghost !min-h-0 !px-2 !py-1 text-[12px]" (click)="openCompose(reply)">Open as new email</button>
+                        <button type="button" class="btn btn-outline !min-h-0 !px-2 !py-1 text-[12px]" title="Opens the thread and copies the reply" (click)="send.openGmail(reply)">Open in Gmail</button>
+                        <button type="button" class="btn btn-ghost !min-h-0 !px-2 !py-1 text-[12px]" (click)="send.openCompose(reply)">Open as new email</button>
                       }
                     }
                     <div class="relative" data-draft>

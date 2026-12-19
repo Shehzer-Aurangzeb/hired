@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from app import auth, db, providers, runs
@@ -73,9 +72,10 @@ def client(monkeypatch, tmp_path):
 
     from app.main import app
 
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    # A file, not one shared in-memory connection: a run saves from its own
+    # thread, and with one connection the polling request's rollback (when it
+    # returns the connection) undoes that save, so the run looks stuck running.
+    engine = create_engine(f"sqlite:///{tmp_path}/test.db", connect_args={"check_same_thread": False})
     SQLModel.metadata.create_all(engine)
 
     def session_override():
@@ -126,6 +126,8 @@ def test_a_run_is_claude_in_the_job_search_folder_under_the_allowlist(client):
     assert argv[:2] == ["-p", "/works 42"]
     assert argv[argv.index("--permission-mode") + 1] == "dontAsk"
     assert argv[argv.index("--setting-sources") + 1] == "project"
+    # The skills cd into Hired's backend to run app.cli; dontAsk refuses a cd outside the run's dirs.
+    assert argv[argv.index("--add-dir") + 1] == str(Path(runs.__file__).resolve().parents[1])
     allowed = argv[argv.index("--allowedTools") + 1 : argv.index("--disallowedTools")]
     assert allowed == runs.ALLOWED_TOOLS
     assert "Write" not in allowed and "Edit" not in allowed  # file writes are scoped

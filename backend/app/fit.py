@@ -62,11 +62,31 @@ def summary(answer: tasks.FitAnswer) -> Fit:
     return Fit(score=answer.score, reasoning=answer.summary, gaps=[g.requirement for g in answer.gaps])
 
 
+def apply(row: Application, answer: tasks.FitAnswer, provider: str, model: str) -> None:
+    """A checked fit, onto its application. Shared by the CLI and the keep job."""
+    row.fit_json = answer.model_dump()
+    row.fit_score = answer.score
+    row.fit_reasoning = answer.summary
+    row.gaps = [g.requirement for g in answer.gaps]
+    row.jd_parsed = parsed(answer).model_dump()
+    row.fit_provider, row.fit_model = provider, model
+    pay_from_fit(row)
+
+
+def pay_from_fit(row: Application) -> None:
+    """The posting's own pay onto the row's info, over whatever a match
+    brought: a kept match's pay can belong to another job (ZOVU, #209)."""
+    fit = row.fit_json or {}
+    pay = "Unpaid" if fit.get("unpaid") else (fit.get("pay") or "").strip()
+    if pay:
+        row.info = {**(row.info or {}), "pay": pay}
+
+
 def score(provider: providers.Provider, source: str, posting: str) -> tuple[tasks.FitAnswer, str]:
     """The checked fit and any notice. Shared by the route and the CLI."""
     ask, picked = tasks.fit_prompt(provider, source, posting)
     answer, notice = tasks.run(
-        provider, ask, tasks.FIT_SCHEMA, lambda raw: tasks.check_fit(raw, source)
+        provider, ask, tasks.FIT_SCHEMA, lambda raw: tasks.check_fit(raw, source, posting)
     )
     return answer, notice or picked
 

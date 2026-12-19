@@ -76,6 +76,34 @@ def test_an_invented_quote_is_refused():
         tasks.check_fit(answer, SOURCE)
 
 
+POSTING = "Senior React role. To apply, send your CV to jobs@acme.io with the subject React. Questions? hi@acme.io"
+
+
+def test_an_email_application_quoting_the_posting_passes():
+    answer = fit_answer(apply_method="email", apply_email="jobs@acme.io",
+                        apply_quote="To apply, send your CV to jobs@acme.io with the subject React.")
+    assert tasks.check_fit(answer, SOURCE, POSTING).apply_email == "jobs@acme.io"
+
+
+def test_an_email_application_with_an_invented_quote_is_refused():
+    answer = fit_answer(apply_method="email", apply_email="jobs@acme.io", apply_quote="Email jobs@acme.io to apply.")
+    with pytest.raises(tasks.Invalid, match="not in the posting"):
+        tasks.check_fit(answer, SOURCE, POSTING)
+
+
+def test_an_address_missing_from_its_quote_is_refused():
+    answer = fit_answer(apply_method="email", apply_email="hr@acme.io",
+                        apply_quote="To apply, send your CV to jobs@acme.io with the subject React.")
+    with pytest.raises(tasks.Invalid, match="must appear"):
+        tasks.check_fit(answer, SOURCE, POSTING)
+
+
+def test_a_link_application_drops_any_address():
+    answer = fit_answer(apply_method="link", apply_email="hi@acme.io", apply_quote="Questions? hi@acme.io")
+    checked = tasks.check_fit(answer, SOURCE, POSTING)
+    assert (checked.apply_email, checked.apply_quote) == ("", "")
+
+
 def test_a_requirement_both_met_and_missing_is_refused():
     with pytest.raises(tasks.Invalid, match="both met and a gap"):
         tasks.check_fit(fit_answer(gaps=[{"requirement": "react", "required": True}]), SOURCE)

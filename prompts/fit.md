@@ -37,6 +37,27 @@ Work like this:
 Also fill in `company`, `role`, `location` and `work_mode` from the posting
 (empty strings if it does not say).
 
+Fill in `pay` with the pay the posting states, short ("CAD 90-120k a year",
+"USD 40/hour", "Unpaid"), or an empty string if it states none. Never guess it.
+Set `unpaid` to true when the posting says the role is unpaid, volunteer,
+equity-only or pays nothing (an unpaid internship with a possible paid job
+later is still unpaid); otherwise false. Pay does not change the score: it is
+shown on its own, so the person can skip unpaid roles.
+
+Give a `verdict`: "apply", "maybe" or "skip". Apply when the score is 7 or
+more and nothing in the posting rules the person out. Skip when the score is 4
+or less, or the posting rules them out (a required degree, years or skill the
+profile lacks and cannot cover). Maybe otherwise. Unpaid alone is not a skip:
+it is shown on its own. Write `verdict_reason`: one or two plain sentences
+saying why, naming the deciding requirement.
+
+Say how to apply. Set `apply_method` to "email" only when the posting itself
+tells applicants to send their application, CV or resume to an email address;
+then put that address in `apply_email` and copy the posting's sentence that
+says so, character for character, into `apply_quote`. An address given only
+for questions, or no address at all, means "link", with `apply_email` and
+`apply_quote` empty strings.
+
 Every requirement appears exactly once, in `met` or in `gaps`, never both.
 
 Answer with JSON only, in exactly this shape. The angle-bracket values are
@@ -44,8 +65,12 @@ placeholders: replace every one with real content, and never copy them.
 
 {"company": "<from the posting>", "role": "<from the posting>",
  "location": "<from the posting>", "work_mode": "<from the posting>",
+ "pay": "<from the posting, or empty>", "unpaid": <true or false>,
  "score": <1 to 10>,
  "summary": "<two or three sentences>",
  "met": [{"requirement": "<short name>", "required": <true or false>,
           "line": <the L number>, "evidence": "<words copied exactly from that line>"}],
- "gaps": [{"requirement": "<short name>", "required": <true or false>}]}
+ "gaps": [{"requirement": "<short name>", "required": <true or false>}],
+ "verdict": "<apply, maybe or skip>", "verdict_reason": "<one or two sentences>",
+ "apply_method": "<email or link>", "apply_email": "<address, or empty>",
+ "apply_quote": "<the posting's sentence, or empty>"}

@@ -1,5 +1,5 @@
 {
-  "_about": "Anonymised from real mail by a local scrub script: names, addresses, companies, phone numbers, links and ids are fake; sender patterns, ATS domains, subject phrasing and layout are real. The two LinkedIn notifications are hand-written.",
+  "_about": "Anonymised from real mail by a local scrub script: names, addresses, companies, phone numbers, links and ids are fake; sender patterns, ATS domains, subject phrasing and layout are real. The two LinkedIn notifications are hand-written. The GitHub notifications are hand-written.",
   "me": "you@example.com",
   "applications": [
     {
@@ -297,6 +297,116 @@
         "labels": [
           "UNREAD",
           "CATEGORY_SOCIAL",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub PR comment (hand-written)",
+      "kind": "github_comment",
+      "rule": "github_comment",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9101",
+        "thread_id": "t9101",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "Re: [octo-org/sample-repo] fix: keep drafts on reload (PR #42)",
+        "snippet": "jdoe left a comment (octo-org/sample-repo#42)",
+        "body": "jdoe left a comment (octo-org/sample-repo#42)\n\nThanks! Could you add a test for the reload case?\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/pull/42#issuecomment-1001\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/pull/42/c1001@github.com>",
+        "received": "2026-12-16T09:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub PR review (hand-written)",
+      "kind": "github_comment",
+      "rule": "github_comment",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9102",
+        "thread_id": "t9101",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "Re: [octo-org/sample-repo] fix: keep drafts on reload (PR #42)",
+        "snippet": "@jdoe requested changes on this pull request.",
+        "body": "@jdoe requested changes on this pull request.\n\nIn src/drafts.ts:\n> +  save(draft);\nThis runs on every keystroke; debounce it?\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/pull/42#pullrequestreview-2002\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/pull/42/review/2002@github.com>",
+        "received": "2026-12-16T10:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub merge (hand-written)",
+      "kind": "github_merged",
+      "rule": "github_merged",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9103",
+        "thread_id": "t9101",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "Re: [octo-org/sample-repo] fix: keep drafts on reload (PR #42)",
+        "snippet": "Merged #42 into main.",
+        "body": "Merged #42 into main.\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/pull/42#event-3003\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/pull/42/issue_event/3003@github.com>",
+        "received": "2026-12-16T11:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub issue comment (hand-written)",
+      "kind": "github_comment",
+      "rule": "github_comment",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9104",
+        "thread_id": "t9104",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "Re: [octo-org/sample-repo] Menu opens off screen near the bottom (Issue #17)",
+        "snippet": "jdoe left a comment (octo-org/sample-repo#17)",
+        "body": "jdoe left a comment (octo-org/sample-repo#17)\n\nI can reproduce this on Firefox too.\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/issues/17#issuecomment-1004\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/issues/17/1004@github.com>",
+        "received": "2026-12-16T12:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub CI failure (hand-written)",
+      "kind": "other",
+      "rule": "github_other",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9105",
+        "thread_id": "t9105",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "[octo-org/sample-repo] Run failed: CI - main (abc1234)",
+        "snippet": "Run failed: CI - main (abc1234)",
+        "body": "Run failed: CI - main (abc1234)\n\nJob test failed in 2m 10s.\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/actions/runs/5005\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/actions/5005@github.com>",
+        "received": "2026-12-16T13:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
           "INBOX"
         ]
       }

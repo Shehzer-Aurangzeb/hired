@@ -1,0 +1,176 @@
+<div class="mx-auto flex max-w-[1120px] flex-col gap-5.5 px-4 pt-7 pb-12 sm:px-9">
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div class="flex flex-col gap-1.5">
+      <h1 class="text-[28px] leading-tight font-semibold tracking-tight">Outreach</h1>
+      @if (page(); as p) {
+        <span class="text-fg-muted text-[13px]">
+          {{ p.counts.people }} people · {{ p.counts.accepted }} accepted · {{ p.counts.replied }}
+          {{ p.counts.replied === 1 ? 'reply' : 'replies' }} yet · accepts and replies arrive from LinkedIn emails
+        </span>
+      }
+    </div>
+    <form class="flex flex-wrap items-center gap-2" (submit)="$event.preventDefault()">
+      <label class="sr-only" for="find-company">Company to find a person at</label>
+      <input
+        id="find-company"
+        class="field w-[180px] min-w-0"
+        placeholder="Company"
+        [value]="company()"
+        (input)="company.set($any($event.target).value)"
+      />
+      <app-run-button skill="outreach" [args]="'find a person at ' + company().trim()" [disabled]="!company().trim()" />
+    </form>
+  </header>
+
+  @if (failed()) {
+    <p class="text-danger text-[13px]" role="alert">Could not load outreach.</p>
+  }
+  @if (stepFailed()) {
+    <p class="text-danger text-[13px]" role="alert">Could not record that step. Reload and try again.</p>
+  }
+
+  @if (page(); as p) {
+    <section class="flex flex-col gap-2" aria-labelledby="due-heading">
+      <h2 id="due-heading" class="mx-1 text-[13px] font-semibold">
+        Due now <span class="text-accent-fg font-medium tabular-nums">{{ p.due.length }}</span>
+      </h2>
+      @if (p.due.length) {
+        <div class="card overflow-x-auto">
+          <table class="w-full min-w-[760px] text-left text-[13.5px]">
+            <ng-container *ngTemplateOutlet="head; context: { $implicit: 'Why now' }" />
+            <tbody class="divide-line divide-y">
+              @for (person of p.due; track person.id) {
+                <tr>
+                  <ng-container *ngTemplateOutlet="who; context: { $implicit: person }" />
+                  <td class="px-4 py-2.5">
+                    <span [class.text-accent-fg]="person.overdue > 0">{{ person.why_lead }}</span>, {{ person.why_tail }}
+                  </td>
+                  <ng-container *ngTemplateOutlet="touch; context: { $implicit: person }" />
+                  <td class="px-4 py-2.5">
+                    <div class="flex justify-end gap-1.5">
+                      <app-run-button
+                        class="[&_button]:!min-h-[30px] [&_button]:!px-2.5 [&_button]:!py-1 [&_button]:text-[12.5px] [&_code]:hidden"
+                        skill="outreach"
+                        [args]="draftArgs(person)"
+                        [label]="person.draft === 'message' ? 'Draft message' : 'Draft follow-up'"
+                        [primary]="true"
+                        [title]="'/outreach ' + draftArgs(person)"
+                      />
+                      <button type="button" class="btn btn-outline min-h-[30px] px-2.5 py-1 text-[12.5px]" [disabled]="busy() === person.id" [attr.aria-label]="'Sent to ' + person.name" (click)="sent(person)">Sent</button>
+                      <button type="button" class="btn btn-outline min-h-[30px] px-2.5 py-1 text-[12.5px]" [disabled]="busy() === person.id" [attr.aria-label]="'Stop ' + person.name" (click)="stop(person)">Stop</button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="text-fg-subtle mx-1 text-[13px]">Nobody is due a message today.</p>
+      }
+    </section>
+
+    <section class="flex flex-col gap-2" aria-labelledby="waiting-heading">
+      <h2 id="waiting-heading" class="mx-1 text-[13px] font-semibold">
+        Waiting <span class="text-fg-subtle font-medium tabular-nums">{{ p.waiting.length }}</span>
+      </h2>
+      @if (p.waiting.length) {
+        <div class="card overflow-x-auto">
+          <table class="w-full min-w-[760px] text-left text-[13.5px]">
+            <ng-container *ngTemplateOutlet="head; context: { $implicit: 'Status' }" />
+            <tbody class="divide-line divide-y">
+              @for (person of all() ? p.waiting : p.waiting.slice(0, first); track person.id) {
+                <tr>
+                  <ng-container *ngTemplateOutlet="who; context: { $implicit: person }" />
+                  <td class="px-4 py-2.5" [class]="person.status === 'stopped' ? 'text-fg-subtle' : 'text-fg-muted'">
+                    {{ person.status_text }}
+                  </td>
+                  <ng-container *ngTemplateOutlet="touch; context: { $implicit: person }" />
+                  <td class="px-4 py-2.5">
+                    <div class="flex justify-end gap-1.5">
+                      @if (person.status !== 'stopped' && person.status !== 'replied') {
+                        <button type="button" class="btn btn-outline min-h-[30px] px-2.5 py-1 text-[12.5px]" [disabled]="busy() === person.id" [attr.aria-label]="'Stop ' + person.name" (click)="stop(person)">Stop</button>
+                      }
+                      <button
+                        type="button"
+                        class="btn btn-outline min-h-[30px] px-2.5 py-1 text-[12.5px]"
+                        [attr.aria-expanded]="open() === person.id"
+                        [attr.aria-controls]="'person-' + person.id"
+                        (click)="toggle(person)"
+                      >
+                        {{ open() === person.id ? 'Close' : 'Open' }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                @if (open() === person.id) {
+                  <tr [id]="'person-' + person.id">
+                    <td colspan="4" class="bg-surface px-4 py-4">
+                      <div class="flex max-w-[760px] flex-col gap-3 text-[13px]">
+                        @if (person.notes) {
+                          <p class="text-fg-muted whitespace-pre-line">{{ person.notes }}</p>
+                        }
+                        @for (m of person.messages; track $index) {
+                          <div class="flex flex-col gap-1">
+                            <span class="text-fg-subtle font-mono text-[11px] tracking-[0.04em] uppercase">
+                              {{ kind(m.kind) }} · {{ m.from_them ? 'from them' : m.sent_at ? 'sent ' + day(m.sent_at.slice(0, 10)) : 'not sent' }}
+                            </span>
+                            <p class="whitespace-pre-line">{{ m.text }}</p>
+                          </div>
+                        } @empty {
+                          <p class="text-fg-subtle">No messages yet.</p>
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (!all() && p.waiting.length > first) {
+          <button type="button" class="hover:text-fg-muted self-start px-1 text-[13px] underline" (click)="all.set(true)">
+            Show {{ p.waiting.length - first }} more
+          </button>
+        }
+      } @else {
+        <p class="text-fg-subtle mx-1 text-[13px]">Nobody is waiting.</p>
+      }
+    </section>
+  }
+</div>
+
+<ng-template #head let-label>
+  <thead class="border-line bg-surface text-fg-subtle border-b font-mono text-[11px] tracking-[0.04em] uppercase">
+    <tr>
+      <th scope="col" class="w-[28%] px-4 py-2.5 font-medium">Person</th>
+      <th scope="col" class="w-[28%] px-4 py-2.5 font-medium">{{ label }}</th>
+      <th scope="col" class="w-[14%] px-4 py-2.5 font-medium">Last touch</th>
+      <th scope="col" class="w-[30%]"><span class="sr-only">Actions</span></th>
+    </tr>
+  </thead>
+</ng-template>
+
+<ng-template #who let-person>
+  <th scope="row" class="px-4 py-2.5 font-normal">
+    <div class="font-medium">{{ person.name }}</div>
+    <div class="text-fg-subtle text-[12.5px]">
+      {{ person.company }}{{ person.title ? ' · ' + person.title : '' }}
+    </div>
+    @let li = linkedin(person);
+    <a
+      class="text-fg-muted hover:text-fg text-[12px] underline"
+      [href]="li.url"
+      target="_blank"
+      rel="noopener noreferrer"
+      [attr.aria-label]="li.label + ': ' + person.name + ' (opens in a new tab)'"
+      >{{ li.label }} ↗</a
+    >
+  </th>
+</ng-template>
+
+<ng-template #touch let-person>
+  <td class="text-fg-muted px-4 py-2.5 text-[12px] tabular-nums">
+    {{ person.last_touch ? day(person.last_touch) : '' }}
+  </td>
+</ng-template>

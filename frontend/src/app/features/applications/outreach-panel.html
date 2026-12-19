@@ -38,16 +38,12 @@
         <input class="field" placeholder="https://www.linkedin.com/in/… or name@company.com" [value]="form().link" (input)="setForm('link', $any($event.target).value)" />
       </label>
       <label class="block">
-        <span class="label">Status</span>
-        <select class="select" (change)="setForm('status', $any($event.target).value)">
-          @for (s of statuses; track s.key) {
-            <option [value]="s.key" [selected]="form().status === s.key">{{ s.label }}</option>
-          }
-        </select>
-      </label>
-      <label class="block">
         <span class="label">Follow up on</span>
-        <input type="date" class="field" [value]="form().follow_up_on" (input)="setForm('follow_up_on', $any($event.target).value)" />
+        <input type="date" class="field" [value]="form().follow_up_due" (input)="setForm('follow_up_due', $any($event.target).value)" />
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="label">Notes</span>
+        <textarea rows="2" class="field resize-y" [value]="form().notes" (input)="setForm('notes', $any($event.target).value)"></textarea>
       </label>
 
       <div class="border-line grid gap-3 border-t pt-3 sm:col-span-2 sm:grid-cols-2">
@@ -78,7 +74,14 @@
     </div>
   }
 
-  @if (!contacts().length && !adding()) {
+  @if (loadFailed()) {
+    <p class="text-danger px-3.5 pt-3 text-[13px]" role="alert">Could not load this posting's people.</p>
+  }
+  @if (stepFailed()) {
+    <p class="text-danger px-3.5 pt-3 text-[13px]" role="alert">Could not record that step. Reload and try again.</p>
+  }
+
+  @if (!contacts().length && !adding() && !loadFailed()) {
     <div class="px-3.5 py-6 text-center">
       <p class="text-fg-muted text-[13px]">Nobody contacted for this posting yet.</p>
       <p class="text-fg-subtle mt-0.5 text-[12px]">
@@ -169,35 +172,33 @@
           </div>
 
           <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div class="flex flex-wrap gap-1" role="group" aria-label="Where this stands">
-              @for (s of statuses; track s.key) {
-                <button
-                  type="button"
-                  class="cursor-pointer rounded-full border px-2.5 py-0.5 text-[12px] transition-colors duration-150 disabled:cursor-not-allowed"
-                  [class]="
-                    c.status === s.key
-                      ? tone(s.key) + ' font-semibold'
-                      : 'border-line text-fg-subtle hover:border-line-strong hover:text-fg'
-                  "
-                  [attr.aria-pressed]="c.status === s.key"
-                  [disabled]="busy()"
-                  (click)="setStatus(c, s.key)"
-                >
-                  {{ s.label }}
-                </button>
-              }
-            </div>
+            <span class="chip" [class]="tone(c.status)">{{ c.status_text }}</span>
+            @if (dates(c).length) {
+              <dl class="text-fg-muted flex flex-wrap gap-x-3 gap-y-1 text-[12px]" aria-label="Where this stands">
+                @for (d of dates(c); track d.label) {
+                  <div class="flex gap-1">
+                    <dt>{{ d.label }}</dt>
+                    <dd class="text-fg" [title]="d.on">{{ day(d.on) }}</dd>
+                  </div>
+                }
+              </dl>
+            }
+            <span class="flex gap-1">
+              <button type="button" class="btn btn-outline !min-h-0 !px-2.5 !py-1 text-[12px]" [disabled]="busy() || !canSend(c)" [attr.aria-label]="'Sent to ' + c.name" (click)="sent(c)">Sent</button>
+              <button type="button" class="btn btn-outline !min-h-0 !px-2.5 !py-1 text-[12px]" [disabled]="busy() || !!c.stopped_on" [attr.aria-label]="'Stop ' + c.name" (click)="stop(c)">Stop</button>
+            </span>
 
             <label
               class="ml-auto flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px]"
-              [class]="due(c) ? 'border-warn bg-warn-soft text-warn font-medium' : 'border-line text-fg-muted'"
+              [class]="c.is_due ? 'border-warn bg-warn-soft text-warn font-medium' : 'border-line text-fg-muted'"
+              [title]="c.is_due ? c.why_lead + ', ' + c.why_tail : ''"
             >
               <app-icon name="calendar" [size]="12" />
-              {{ due(c) ? 'Follow up due' : 'Follow up' }}
+              {{ c.is_due ? 'Follow up due' : 'Follow up' }}
               <input
                 type="date"
                 class="bg-transparent text-[12px] focus:outline-none"
-                [value]="c.follow_up_on ?? ''"
+                [value]="c.follow_up_due ?? ''"
                 [disabled]="busy()"
                 (change)="setFollowUp(c, $any($event.target).value)"
               />
@@ -231,9 +232,9 @@
                           <app-icon name="send" [size]="11" /> Mark sent today
                         </button>
                       }
-                      <button type="button" class="btn btn-ghost !min-h-0 !px-1.5 !py-0.5 text-[11px]" (click)="copy(c.id + item.i, item.m.text)">
-                        <app-icon [name]="copied() === c.id + item.i ? 'check' : 'copy'" [size]="11" />
-                        {{ copied() === c.id + item.i ? 'Copied' : 'Copy' }}
+                      <button type="button" class="btn btn-ghost !min-h-0 !px-1.5 !py-0.5 text-[11px]" (click)="copy(c.id + '-' + item.i, item.m.text)">
+                        <app-icon [name]="copied() === c.id + '-' + item.i ? 'check' : 'copy'" [size]="11" />
+                        {{ copied() === c.id + '-' + item.i ? 'Copied' : 'Copy' }}
                       </button>
                       <button type="button" class="btn btn-ghost hover:text-danger !min-h-0 !px-1.5 !py-0.5" [disabled]="busy()" (click)="removeMessage(c, item.i)" aria-label="Delete this message" title="Delete this message">
                         <app-icon name="x" [size]="11" />
@@ -244,12 +245,12 @@
                     class="mt-1 rounded-md border px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap"
                     [class]="
                       kindTone(item.m).box +
-                      (isLong(item.m.text) && !open_(c.id + item.i) ? ' line-clamp-3' : '')
+                      (isLong(item.m.text) && !open_(c.id + '-' + item.i) ? ' line-clamp-3' : '')
                     "
                   >{{ item.m.text }}</p>
                   @if (isLong(item.m.text)) {
-                    <button type="button" class="link text-fg-muted mt-0.5 cursor-pointer text-[11px]" [attr.aria-expanded]="open_(c.id + item.i)" (click)="toggle(c.id + item.i)">
-                      {{ open_(c.id + item.i) ? 'Show less' : 'Show the whole message' }}
+                    <button type="button" class="link text-fg-muted mt-0.5 cursor-pointer text-[11px]" [attr.aria-expanded]="open_(c.id + '-' + item.i)" (click)="toggle(c.id + '-' + item.i)">
+                      {{ open_(c.id + '-' + item.i) ? 'Show less' : 'Show the whole message' }}
                     </button>
                   }
                 </div>

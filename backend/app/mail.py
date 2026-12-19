@@ -19,11 +19,12 @@ from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select, update
 
-from . import auth, providers, runs
+from . import auth, people, providers, runs
 from .db import SessionDep
 from .gmail import _no_demo
 from .settings import get_settings
-from .tables import MAIL_KINDS, Application, GmailAccount, Mail, now, stamp
+from .tables import (MAIL_KINDS, PR_ENDED, Application, GmailAccount, InterviewProcess, Mail, OssPr, Person, local,
+                     now, stamp)
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +81,19 @@ FREE_MAIL = re.compile(
     r"comcast|verizon|att|bell|telus|btinternet|sky|orange|web|t-online|free|laposte|libero|naver|"
     r"rediffmail)\.[a-z]{2,3}(\.[a-z]{2})?)$"
 )
+# GitHub notification mail: "[owner/repo] title (PR #n)" or "(Issue #n)", and a merge's body.
+GITHUB = "notifications@github.com"
+GITHUB_THREAD = re.compile(r"\[(?P<repo>[\w.-]+/[\w.-]+)\]\s*(?P<title>.*?)\s*\((?P<type>PR|Issue) #(?P<number>\d+)\)\s*$")
+GITHUB_MERGED = re.compile(r"\s*Merged #\d+ into ")  # the first line only
+# Events, not words to answer: pushes, closes, reopens, labels, assignments, review requests.
+GITHUB_ACTIVITY = re.compile(
+    r"\s*(@\S+ pushed \d+ commits?\.?|(Closed|Reopened) #\d+( as (completed|not planned))?( via \S+?)?\.?"
+    r"|Assigned #\d+ to @\S+?\.?|@\S+ (added|removed) the .+ labels?|@\S+ (un)?assigned @\S+?\.?"
+    r"|@\S+ requested (your )?review( on: .*?| from @\S+?\.?))\s*(\n|$)"
+)
+# Who wrote it: "jdoe left a comment (…)", "@jdoe commented on / approved this pull request."
+GITHUB_LOGIN = re.compile(r"\s*@?(\S+) (left a comment|commented|approved|requested changes|reviewed)\b")
+GITHUB_BOTS = ("coderabbitai", "github-actions", "dependabot", "vercel", "netlify", "claassistant")
 ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 LEGAL = re.compile(r"\b(inc|incorporated|ltd|limited|llc|corp|corporation|co|gmbh|plc)\b")
 
@@ -133,9 +147,33 @@ def link(mail, applications) -> int | None:
     }
     if by_domain:
         return by_domain.pop() if len(by_domain) == 1 else None
+    return _by_name(mail, applications)
+
+
+def _by_name(mail, rows) -> int | None:
+    """The id of the one row (an application or an interview process: anything
+    with .id and .company) whose company name is in the sender name or subject."""
     seen = _words(f"{mail.from_name} {mail.subject}")
-    by_name = {a.id for a in applications if _name(a.company) and f" {_name(a.company)} " in seen}
-    return by_name.pop() if len(by_name) == 1 else None
+    found = {r.id for r in rows if _name(r.company) and f" {_name(r.company)} " in seen}
+    return found.pop() if len(found) == 1 else None
+
+
+# Kinds that belong to an interview process.
+PROCESS_KINDS = ("interview", "rejection")
+
+
+def link_processes(session: Session, rows: list[Mail] | None = None) -> None:
+    """Sets process_id on every email (or `rows`, which must be all of them),
+    from its final kind, however it was set: interview and rejection mail gets
+    the process of its application, failing that the one process with no
+    application whose company it names; everything else gets None. The caller commits."""
+    rows = session.exec(select(Mail)).all() if rows is None else rows
+    processes = session.exec(select(InterviewProcess)).all()
+    by_application = {p.application_id: p.id for p in processes if p.application_id is not None}
+    unlinked = [p for p in processes if p.application_id is None]
+    for row in rows:
+        row.process_id = (by_application.get(row.application_id) or _by_name(row, unlinked)
+                          if row.kind in PROCESS_KINDS else None)
 
 
 def _linkedin(mail) -> dict:
@@ -158,8 +196,16 @@ def _has(text: str, phrases: tuple[str, ...]) -> bool:
     return any(p in text for p in phrases)
 
 
+def _from_bot(mail) -> bool:
+    """A GitHub notification written by a bot, by its sender name or its login."""
+    login = GITHUB_LOGIN.match(mail.body)
+    names = (mail.from_name or "", login[1] if login else "")
+    return any(re.search(r"(\[bot\]|[ -]bot)$", n, re.I) or n.lower() in GITHUB_BOTS for n in names)
+
+
 def sort(mail, me: str | None, applications, known: int | None = None) -> Sorted:
-    """Rules 1-11 of prd.md in order; the first match wins. Pure: `mail` and
+    """Rules 1-11 of prd.md in order, with GitHub's rule (issues/06-today-queue)
+    after LinkedIn's; the first match wins. Pure: `mail` and
     `applications` need only their fields (Mail and Application rows do).
     `known` is an application found another way (its thread, a learned
     domain): used when link() finds none, and it makes the mail job-related."""
@@ -174,6 +220,12 @@ def sort(mail, me: str | None, applications, known: int | None = None) -> Sorted
         return Sorted("linkedin_accept", "linkedin_accept", **_linkedin(mail))
     if _on(host, ("linkedin.com",)):
         return Sorted("other", "linkedin_other")
+    if address == GITHUB:
+        if GITHUB_MERGED.match(mail.body):
+            return Sorted("github_merged", "github_merged")
+        if GITHUB_THREAD.search(mail.subject) and not GITHUB_ACTIVITY.match(mail.body) and not _from_bot(mail):
+            return Sorted("github_comment", "github_comment")
+        return Sorted("other", "github_other")
 
     text = f"{mail.subject}\n{mail.body}".lower()
     application_id = None if _on(host, JOB_BOARDS) else link(mail, applications) or known
@@ -201,6 +253,8 @@ def person(address: str) -> bool:
 
 # Kinds that wait on an answer from Shehzar.
 REPLY_KINDS = ("interview", "recruiter", "linkedin_message")
+# The person date each LinkedIn kind fills (update_people).
+PERSON_DATES = {"linkedin_accept": "accepted_on", "linkedin_message": "replied_on"}
 
 
 def inputs(session: Session) -> tuple[str | None, list[Application]]:
@@ -267,7 +321,54 @@ def sort_all(session: Session) -> None:
             row.application_id = by_thread.get(row.thread_id) or next(
                 (domains[h] for h in map(_host, ADDRESS.findall(row.to)) if h in domains), None
             )
+    update_prs(session, rows)
+    update_people(session, rows)
+    link_processes(session, rows)
     recompute_needs_reply(session, rows)
+
+
+def update_prs(session: Session, rows: list[Mail]) -> None:
+    """GitHub mail keeps oss_pr current (issues/07-open-source): a merge mail
+    marks its PR merged on the mail's local date, and the newest comment mail
+    is its last human review. Matched by the subject's repo and PR number; mail
+    for a PR not in the table changes nothing. Added to the session, committed
+    by the caller. Kept here beside the sorter and
+    GITHUB_THREAD, the parsing it shares with Today's github source."""
+    prs = {(p.repo.lower(), p.number): p for p in session.exec(select(OssPr))}
+    for row in rows:
+        thread = GITHUB_THREAD.search(row.subject or "")
+        if not thread or thread["type"] != "PR" or row.kind not in ("github_merged", "github_comment"):
+            continue
+        pr = prs.get((thread["repo"].lower(), int(thread["number"])))
+        if pr is None:
+            continue
+        if row.kind == "github_merged":
+            if pr.state not in PR_ENDED:
+                pr.state, pr.ended = "merged", local(row.received).date()
+        elif pr.last_review is None or row.received > pr.last_review:
+            pr.last_review = row.received
+        session.add(pr)
+
+
+def update_people(session: Session, rows: list[Mail]) -> None:
+    """LinkedIn mail keeps people current (issues/12-outreach): an accept mail
+    fills its person's accepted date with the mail's local date, and a message
+    from them fills replied. Matched by the name key of linkedin_person; mail
+    for nobody in the table, or older than the person's sent date, changes
+    nothing. Fill-only-empty (docs/adr/0006), oldest mail first, so the
+    earliest date wins. Added to the session, committed by the caller."""
+    by_key = {p.key: p for p in session.exec(select(Person))}
+    for row in sorted(rows, key=lambda r: r.received):
+        # His own mail has no kind, so it never passes this.
+        if row.kind not in PERSON_DATES:
+            continue
+        p, day = by_key.get(people.name_key(row.linkedin_person)), local(row.received).date()
+        # Mail from before the outreach started is an older conversation, not an answer to it.
+        if p is None or p.sent_on is None or day < p.sent_on:
+            continue
+        for field, value in people.fill(p, {PERSON_DATES[row.kind]: day}).items():
+            setattr(p, field, value)
+        session.add(p)
 
 
 def _links(rows: list[Mail]) -> tuple[dict[str, int], dict[str, int]]:
@@ -347,8 +448,8 @@ def new_text(body: str) -> str:
 
 # The model step: only mail rules 9 and 10 left unsorted ever leaves the machine.
 MODEL_RULES = ("job_unplaced", "recruiter_person")
-# LinkedIn kinds come only from their sender address, never from the model.
-MODEL_KINDS = tuple(k for k in MAIL_KINDS if not k.startswith("linkedin_"))
+# LinkedIn and GitHub kinds come only from their sender address, never from the model.
+MODEL_KINDS = tuple(k for k in MAIL_KINDS if not k.startswith(("linkedin_", "github_")))
 KIND_SCHEMA = {
     "type": "object",
     "properties": {"kind": {"type": "string", "enum": list(MODEL_KINDS)}},
@@ -406,6 +507,7 @@ def classify(session: Session) -> None:
                      .values(kind=kind, sorted_by="model"))
         session.commit()  # each answer kept, even if a later one fails
     if ids:
+        link_processes(session)
         recompute_needs_reply(session)
 
 
@@ -513,7 +615,9 @@ def _mail(session: Session, mail_id: int) -> Mail:
 
 @router.get("/{mail_id}")
 def get_mail(mail_id: int, session: SessionDep) -> dict:
-    return out(_mail(session, mail_id))
+    """The email, with `text`: what it added, quoted history stripped (Today shows it)."""
+    row = _mail(session, mail_id)
+    return {**out(row), "text": new_text(row.body)}
 
 
 @router.patch("/{mail_id}")
@@ -524,6 +628,7 @@ def change_kind(mail_id: int, body: KindChange, session: SessionDep) -> dict:
         raise HTTPException(422, "Your own messages have no kind.")
     row.kind, row.sorted_by = body.kind, "you"
     session.add(row)
+    link_processes(session)
     recompute_needs_reply(session)
     session.refresh(row)
     return out(row)

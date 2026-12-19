@@ -1,6 +1,6 @@
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { finalize } from 'rxjs';
+import { Observable, finalize } from 'rxjs';
 
 import { API } from './api';
 import { QUIET } from './error.interceptor';
@@ -10,6 +10,10 @@ import { PaletteService } from './palette.service';
 const POLL_MS = 2000;
 const quiet = { context: new HttpContext().set(QUIET, true) };
 const PLAY = 'M8 5v14l11-7z';
+
+/** A run's state dot: orange running, green done, quiet otherwise. */
+export const runDot = (status?: RunItem['status']): string =>
+  status === 'running' ? 'bg-accent' : status === 'done' ? 'bg-ok' : 'bg-line-strong';
 
 /** The command a run shows: `/skill args`. */
 export const command = (skill: string, args = ''): string => `/${skill}${args ? ' ' + args : ''}`;
@@ -52,11 +56,21 @@ export class RunsService {
 
   /** Not quiet: a 503 toasts why runs are unavailable. */
   start(skill: string, args = ''): void {
+    this.startWith(skill, () => this.http.post<SkillRun>(`${API}/api/runs`, { skill, args }));
+  }
+
+  /**
+   * Starts `skill` through another endpoint that returns its run (Open source's
+   * Start also marks the pick), with start's double-click guard and log.
+   * `done` runs after the run started.
+   */
+  startWith(skill: string, request: () => Observable<SkillRun>, done?: () => void): void {
     if (!this.hold(skill)) return;
-    this.http.post<SkillRun>(`${API}/api/runs`, { skill, args }).pipe(finalize(() => this.release(skill))).subscribe((run) => {
+    request().pipe(finalize(() => this.release(skill))).subscribe((run) => {
       this.selected.set(run);
       this.logOpen.set(true);
       this.refresh();
+      done?.();
     });
   }
 

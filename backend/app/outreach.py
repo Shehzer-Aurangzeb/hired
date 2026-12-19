@@ -1,22 +1,22 @@
 """
-The posting's facts by section, and the people messaged about a posting.
-
-Both live on the application row as JSON (see tables.Application) and are
-checked here on the way in, so a typo in a status cannot reach the page.
+The posting's facts by section (JSON on the application row), the old outreach
+contact shape cli.py outreach still takes, and the application detail panel's
+routes on the person table (people.py).
 """
 
-import secrets
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
-from sqlalchemy.orm.attributes import flag_modified
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import select
 
+from . import people
 from .db import SessionDep
-from .tables import Application, now, stamp
+from .tables import Application, Person
 
-router = APIRouter(prefix="/applications", tags=["outreach"])
+router = APIRouter(tags=["outreach"])
 
 
 class Info(BaseModel):
@@ -88,53 +88,77 @@ class Contact(BaseModel):
         return value.strip()
 
 
-def _get(session: SessionDep, application_id: int) -> Application:
+class PersonIn(BaseModel):
+    """The panel's form: a person's own fields. Dates other than the follow-up
+    due date move only through Sent and Stop (people.py)."""
+
+    name: str
+    title: str = ""
+    channel: Channel = "linkedin"
+    link: str = ""
+    notes: str = ""
+    follow_up_due: date | None = None
+    messages: list[Message] = []
+
+    _named = field_validator("name")(lambda cls, v: Contact._named(v))
+
+
+def _write(session: SessionDep, p: Person, body: PersonIn) -> dict:
+    """The panel's edits are explicit, so they write directly, not through fill."""
+    for f, v in body.model_dump().items():
+        setattr(p, f, v)
+    p.key = people.name_key(p.name)
+    with people._import_lock:  # as the Sent and Stop routes
+        session.add(p)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(409, f"{p.name} is already in outreach.")
+    return people._card(p, _day())
+
+
+def _day() -> date:
+    from . import today  # today imports jobs, which imports this module
+
+    return today.local_day()
+
+
+def _person(session: SessionDep, person_id: int) -> Person:
+    p = session.get(Person, person_id)
+    if p is None:
+        raise HTTPException(404, f"No person {person_id}.")
+    return p
+
+
+def _application(session: SessionDep, application_id: int) -> Application:
     row = session.get(Application, application_id)
     if row is None:
         raise HTTPException(404, "No such application.")
     return row
 
 
-def _save(session: SessionDep, row: Application, contacts: list[dict]) -> None:
-    row.outreach = contacts
-    flag_modified(row, "outreach")  # a new list object is enough, but say it plainly
-    session.add(row)
-    session.commit()
-    session.refresh(row)
+@router.get("/applications/{application_id}/people")
+def get_application_people(application_id: int, session: SessionDep) -> list[dict]:
+    _application(session, application_id)
+    day = _day()
+    rows = session.exec(select(Person).where(Person.application_id == application_id).order_by(Person.id))
+    return [people._card(p, day) for p in rows]
 
 
-@router.post("/{application_id}/outreach", status_code=201)
-def add_contact(application_id: int, body: Contact, session: SessionDep) -> Contact:
-    row = _get(session, application_id)
-    contact = body.model_copy(
-        update={"id": secrets.token_hex(4), "created_at": stamp(now()) or ""}
-    )
-    _save(session, row, [*row.outreach, contact.model_dump()])
-    return contact
+@router.post("/applications/{application_id}/people", status_code=201)
+def add_person(application_id: int, body: PersonIn, session: SessionDep) -> dict:
+    row = _application(session, application_id)
+    return _write(session, Person(name=body.name, key="", company=row.company, application_id=row.id), body)
 
 
-@router.put("/{application_id}/outreach/{contact_id}")
-def replace_contact(
-    application_id: int, contact_id: str, body: Contact, session: SessionDep
-) -> Contact:
-    row = _get(session, application_id)
-    kept = [c for c in row.outreach if c["id"] == contact_id]
-    if not kept:
-        raise HTTPException(404, "No such contact on this application.")
-    contact = body.model_copy(
-        update={"id": contact_id, "created_at": kept[0].get("created_at", "")}
-    )
-    _save(
-        session,
-        row,
-        [contact.model_dump() if c["id"] == contact_id else c for c in row.outreach],
-    )
-    return contact
+@router.put("/people/{person_id}")
+def replace_person(person_id: int, body: PersonIn, session: SessionDep) -> dict:
+    return _write(session, _person(session, person_id), body)
 
 
-@router.delete("/{application_id}/outreach/{contact_id}", status_code=204)
-def delete_contact(application_id: int, contact_id: str, session: SessionDep) -> None:
-    row = _get(session, application_id)
-    if not any(c["id"] == contact_id for c in row.outreach):
-        raise HTTPException(404, "No such contact on this application.")
-    _save(session, row, [c for c in row.outreach if c["id"] != contact_id])
+@router.delete("/people/{person_id}", status_code=204)
+def delete_person(person_id: int, session: SessionDep) -> None:
+    with people._import_lock:
+        session.delete(_person(session, person_id))
+        session.commit()

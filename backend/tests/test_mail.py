@@ -35,6 +35,60 @@ def test_every_fixture_sorts_to_its_kind_and_rule(case):
         )
 
 
+def notification(from_name: str, first_line: str, subject: str = "Re: [octo-org/sample-repo] fix: keep drafts on reload (PR #42)") -> Mail:
+    """A hand-written GitHub notification: only its sender name, subject and first line matter."""
+    return Mail(from_name=from_name, from_address="notifications@github.com", subject=subject,
+                body=f"{first_line}\n\n-- \nReply to this email directly or view it on GitHub:\n"
+                     "https://github.com/octo-org/sample-repo/pull/42", received=datetime(2026, 12, 16))
+
+
+@pytest.mark.parametrize("from_name, first_line", [
+    ("jdoe", "@jdoe pushed 1 commit."),
+    ("jdoe", "@jdoe pushed 3 commits."),
+    ("jdoe", "Closed #42 as completed via #43."),
+    ("jdoe", "Closed #42 as not planned."),
+    ("jdoe", "Reopened #42."),
+    ("jdoe", "@jdoe added the bug label"),
+    ("jdoe", "@jdoe assigned @asmith"),
+    ("jdoe", "@jdoe requested your review on: octo-org/sample-repo#42 fix: keep drafts on reload."),
+    ("jdoe", "@jdoe requested review from @asmith"),
+    ("jdoe", "Assigned #42 to @asmith."),
+    ("jdoe", "@jdoe removed the bug label"),
+    ("jdoe", "@jdoe unassigned @asmith"),
+    ("sample-ci[bot]", "sample-ci[bot] left a comment (octo-org/sample-repo#42)"),
+    ("Sample Reviewer", "@sample-review[bot] commented on this pull request."),
+    ("coderabbitai", "coderabbitai left a comment (octo-org/sample-repo#42)"),
+    ("github-actions", "github-actions left a comment (octo-org/sample-repo#42)"),
+    ("dependabot", "dependabot left a comment (octo-org/sample-repo#42)"),
+    ("vercel", "vercel left a comment (octo-org/sample-repo#42)"),
+    ("netlify", "netlify left a comment (octo-org/sample-repo#42)"),
+    ("Sample Bot", "sample-bot left a comment (octo-org/sample-repo#42)"),
+], ids=lambda v: v)
+def test_github_activity_and_bot_comments_are_other(from_name, first_line):
+    result = sorting.sort(notification(from_name, first_line), ME, APPS)
+    assert (result.kind, result.rule) == ("other", "github_other")
+
+
+def test_github_activity_with_crlf_line_ends_is_other():
+    # Gmail hands over GitHub's mail with \r\n line ends.
+    pushed = notification("jdoe", "@jdoe pushed 2 commits.")
+    pushed.body = pushed.body.replace("\n", "\r\n")
+    assert sorting.sort(pushed, ME, APPS).kind == "other"
+
+
+@pytest.mark.parametrize("first_line", [
+    "jdoe left a comment (octo-org/sample-repo#42)",
+    "@jdoe commented on this pull request.",
+    "@jdoe approved this pull request.",
+    "@jdoe requested changes on this pull request.",
+    # A person's words that only start like an event.
+    "@asmith added a test for the reload case, can you check?",
+    "Closed #41 broke the menu again, see the screenshot.",
+])
+def test_github_comments_and_reviews_from_people_are_comments(first_line):
+    assert sorting.sort(notification("jdoe", first_line), ME, APPS).kind == "github_comment"
+
+
 def test_a_sender_on_the_company_domain_links_to_its_application():
     assert sorting.sort(row(case("m0002")), ME, APPS).application_id == IDS["Globex"]
 
@@ -190,6 +244,28 @@ def test_a_kind_i_set_while_the_model_answers_is_kept(api, monkeypatch):
         sorting.classify(session)
     mine = by_gmail_id(client)["m0502"]
     assert (mine["kind"], mine["sorted_by"]) == ("other", "you")
+
+
+def test_re_sorting_old_github_mail_gives_it_the_new_kinds_but_keeps_mine(api):
+    client, engine = api
+    # GitHub mail synced before its rule existed was sorted "other"; one he set stays his.
+    with Session(engine) as session:
+        for gmail_id in ("m9102", "m9103"):
+            old = session.exec(select(Mail).where(Mail.gmail_id == gmail_id)).one()
+            old.kind, old.rule = "other", "other"
+            session.add(old)
+        session.commit()
+    client.patch(f"/api/mail/{mail_id(engine, 'm9101')}", json={"kind": "other"})
+    client.patch(f"/api/mail/{mail_id(engine, 'm9105')}", json={"kind": "github_comment"})
+    with Session(engine) as session:
+        sorting.sort_all(session)
+    mail = by_gmail_id(client)
+    assert (mail["m9101"]["kind"], mail["m9101"]["sorted_by"]) == ("other", "you")
+    assert (mail["m9105"]["kind"], mail["m9105"]["sorted_by"]) == ("github_comment", "you")
+    assert [mail[g]["kind"] for g in ("m9102", "m9103")] == ["github_comment", "github_merged"]
+    assert not any(mail[g]["needs_reply"] for g in ("m9101", "m9102", "m9103", "m9104", "m9105"))
+    merged = client.get("/api/mail", params={"kind": "github_merged"}).json()
+    assert [m["gmail_id"] for m in merged] == ["m9103"]
 
 
 def test_changing_a_kind_recomputes_needs_reply(api):
@@ -451,3 +527,154 @@ def test_an_older_thread_stops_waiting_once_i_write_later_about_the_same_applica
         labels=["SENT"], received=datetime(2026, 12, 20))
     assert by_gmail_id(client)["m-later"]["application_id"] == IDS["Globex"]
     assert not by_gmail_id(client)["m-riley"]["needs_reply"]
+
+
+# The open-source mail hook (issues/07-open-source, ticket 04): GitHub mail keeps oss_pr current.
+
+from datetime import date  # noqa: E402
+
+from app import today  # noqa: E402
+from app.tables import OssPr  # noqa: E402
+
+SAMPLE_PR = "https://github.com/octo-org/sample-repo/pull/42"
+
+
+def add_pr(engine, **fields) -> None:
+    with Session(engine) as session:
+        session.add(OssPr(**{"url": SAMPLE_PR, "repo": "octo-org/sample-repo", "number": 42,
+                             "opened": date(2026, 11, 1), **fields}))
+        session.commit()
+        sorting.sort_all(session)
+
+
+def pr(engine, url: str = SAMPLE_PR) -> OssPr:
+    with Session(engine) as session:
+        return session.exec(select(OssPr).where(OssPr.url == url)).one()
+
+
+def test_merge_mail_marks_its_pr_merged_and_comments_set_its_last_review(api):
+    client, engine = api
+    add_pr(engine)
+    row = pr(engine)
+    # The fixture thread: a comment, a review (the newest comment), then the merge.
+    assert (row.state, row.ended, row.last_review) == ("merged", date(2026, 12, 16), datetime(2026, 12, 16, 10))
+    assert [p["url"] for p in client.get("/api/oss").json()["shipped"]] == [SAMPLE_PR]
+
+
+from app import people  # noqa: E402
+from app.tables import Person  # noqa: E402
+
+# Noon UTC: the same local date in any timezone from UTC-11 to UTC+11.
+NOON = datetime(2026, 12, 16, 12)
+
+
+def add_person(engine, name: str, **dates) -> None:
+    with Session(engine) as session:
+        session.add(Person(name=name, key=people.name_key(name), **dates))
+        session.commit()
+
+
+def person_named(engine, name: str) -> Person:
+    with Session(engine) as session:
+        return session.exec(select(Person).where(Person.name == name)).one()
+
+
+def accept_mail(name: str, gmail_id: str = "m-accept", received: datetime = NOON) -> Mail:
+    return Mail(gmail_id=gmail_id, thread_id=gmail_id, from_name=name, from_address="invitations@linkedin.com",
+                subject=f"{name} accepted your invitation", body=f"{name}\nEngineer at Example Co\n", received=received)
+
+
+def accept(engine, name: str) -> None:
+    with Session(engine) as session:
+        session.add(accept_mail(name))
+        session.commit()
+        sorting.sort_all(session)
+
+
+def test_an_accept_mail_sets_accepted_and_puts_them_in_due_for_the_longer_message(api):
+    _, engine = api
+    add_person(engine, "Ivy Sutton", sent_on=date(2026, 12, 10))
+    with Session(engine) as session:
+        # Two accepts in one sort, the later one stored first: the earliest date wins.
+        session.add(accept_mail("Ivy Sutton", "m-accept-late", datetime(2026, 12, 17, 12)))
+        session.add(accept_mail("Ivy Sutton", "m-accept-early"))
+        session.commit()
+        sorting.sort_all(session)
+    ivy = person_named(engine, "Ivy Sutton")
+    assert ivy.accepted_on == date(2026, 12, 16)
+    s = people.state(ivy, date(2026, 12, 16))
+    assert (s["is_due"], s["why_tail"]) == (True, "send the longer message")
+
+
+def test_an_accept_mail_never_overwrites_a_set_accepted_date(api):
+    _, engine = api
+    add_person(engine, "Ivy Sutton", sent_on=date(2026, 12, 10), accepted_on=date(2026, 12, 12))
+    accept(engine, "Ivy Sutton")
+    assert person_named(engine, "Ivy Sutton").accepted_on == date(2026, 12, 12)
+
+
+def test_a_message_mail_from_them_sets_replied_and_takes_them_out_of_due(api):
+    _, engine = api
+    add_person(engine, "Lena Brooks", sent_on=date(2026, 12, 1), accepted_on=date(2026, 12, 3))
+    assert people.state(person_named(engine, "Lena Brooks"), date(2026, 12, 16))["is_due"]
+    add(engine, gmail_id="m-message", from_name="Lena Brooks via LinkedIn", from_address="messages-noreply@linkedin.com",
+        subject="Lena just messaged you", body="Lena Brooks\nThanks for reaching out!\n", received=NOON)
+    lena = person_named(engine, "Lena Brooks")
+    assert lena.replied_on == date(2026, 12, 16)
+    s = people.state(lena, date(2026, 12, 16))
+    assert (s["is_due"], s["status"]) == (False, "replied")
+
+
+def test_an_accept_from_someone_unknown_creates_nothing_and_changes_nothing(api):
+    _, engine = api
+    add_person(engine, "Ivy Sutton", sent_on=date(2026, 12, 10))
+    accept(engine, "Lena Brooks")
+    with Session(engine) as session:
+        assert [(p.name, p.accepted_on) for p in session.exec(select(Person))] == [("Ivy Sutton", None)]
+
+
+def test_linkedin_mail_from_before_the_outreach_changes_nothing(api):
+    _, engine = api
+    add_person(engine, "Lena Brooks", sent_on=date(2026, 12, 18))
+    add_person(engine, "Ivy Sutton")  # never sent
+    add(engine, gmail_id="m-old", from_name="Lena Brooks via LinkedIn", from_address="messages-noreply@linkedin.com",
+        subject="Lena just messaged you", body="Lena Brooks\nCatching up\n", received=NOON)
+    accept(engine, "Ivy Sutton")
+    assert person_named(engine, "Lena Brooks").replied_on is None
+    assert person_named(engine, "Ivy Sutton").accepted_on is None
+
+
+@pytest.mark.parametrize("stored", ["Renée Laborde", "Renee Laborde"])
+def test_an_accented_name_in_mail_matches_with_or_without_the_accent(api, stored):
+    _, engine = api
+    add_person(engine, stored, sent_on=date(2026, 12, 10))
+    accept(engine, "Renée Laborde")
+    assert person_named(engine, stored).accepted_on == date(2026, 12, 16)
+
+
+def test_a_persons_comment_clears_the_21_day_flag_and_the_ping_row(api, monkeypatch):
+    client, engine = api
+    monkeypatch.setattr(today, "local_day", lambda: date(2026, 12, 17))
+    other = "https://github.com/octo-org/sample-repo/pull/43"
+    add_pr(engine, url=other, number=43, opened=date(2026, 11, 17))  # 30 days old
+
+    def ping_rows() -> list[str]:
+        return [r["key"] for g in client.get("/api/today").json()["groups"] for r in g["rows"] if r["source"] == "prs"]
+
+    assert next(p["flagged"] for p in client.get("/api/oss").json()["waiting"] if p["url"] == other) is True
+    assert ping_rows() == [f"pr:{other}:2026-12-09"]
+    add(engine, gmail_id="m-pr43", from_name="sam-dev", from_address="notifications@github.com",
+        subject="Re: [octo-org/sample-repo] docs: fix the install step (PR #43)",
+        body="sam-dev left a comment (octo-org/sample-repo#43)\n\nLooks good, one nit.\n",
+        received=datetime(2026, 12, 16, 9))
+    assert pr(engine, other).last_review == datetime(2026, 12, 16, 9)
+    assert next(p["flagged"] for p in client.get("/api/oss").json()["waiting"] if p["url"] == other) is False
+    assert ping_rows() == []
+
+
+def test_github_mail_for_a_pr_not_in_the_table_changes_nothing(api):
+    _, engine = api
+    other = "https://github.com/octo-org/other-repo/pull/42"
+    add_pr(engine, url=other, repo="octo-org/other-repo")
+    row = pr(engine, other)
+    assert (row.state, row.ended, row.last_review) == ("open", None, None)

@@ -95,8 +95,8 @@
   } @else {
     <div class="grid grid-cols-2 gap-px bg-line md:grid-cols-[minmax(0,1.7fr)_minmax(0,1.3fr)_auto_auto]">
       @for (f of lead(); track f.key) {
-        <div class="px-3.5 py-3" [class]="tint[f.key].box">
-          <p class="stat-label font-semibold" [class]="tint[f.key].label">{{ f.label }}</p>
+        <div class="px-3.5 py-3" [class]="tintOf(f.key).box">
+          <p class="stat-label font-semibold" [class]="tintOf(f.key).label">{{ f.label }}</p>
           @if (value(f.key); as v) {
             <p
               class="mt-1 leading-snug"

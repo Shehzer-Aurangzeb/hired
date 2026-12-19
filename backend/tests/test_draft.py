@@ -42,7 +42,7 @@ def api(monkeypatch, tmp_path):
     fake.chmod(0o755)
     job_search = tmp_path / "Job Search"
     (job_search / ".claude/skills/answer-writer").mkdir(parents=True)
-    app, engine = make_client(monkeypatch, claude_path=str(fake), job_search_dir=str(job_search))
+    app, engine = make_client(monkeypatch, db_dir=tmp_path, claude_path=str(fake), job_search_dir=str(job_search))
     settings = auth.get_settings()
     for module in (providers, runs):
         monkeypatch.setattr(module, "get_settings", lambda: settings)

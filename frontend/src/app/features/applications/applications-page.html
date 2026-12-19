@@ -292,6 +292,9 @@
                       ></span>
                     }
                   </span>
+                  @if (application.fit_json.unpaid) {
+                    <span class="bg-danger-soft text-danger rounded-[5px] px-1.5 py-px text-[11px] font-semibold" title="The posting says this role is unpaid.">Unpaid</span>
+                  }
                 </span>
               </td>
               <td class="px-3 py-2.5">
@@ -363,6 +366,9 @@
                 {{ application.company }}
               </a>
               <p class="text-fg-muted text-[12px]">{{ application.role }}</p>
+              @if (application.fit_json.unpaid) {
+                <span class="bg-danger-soft text-danger rounded-[5px] px-1.5 py-px text-[11px] font-semibold" title="The posting says this role is unpaid.">Unpaid</span>
+              }
             </div>
             <p class="tabular shrink-0 text-lg leading-none font-semibold" [class]="scoreTone(application.fit_score)">
               {{ application.fit_score }}<span class="text-fg-subtle text-[11px] font-normal">/10</span>

@@ -50,6 +50,13 @@ export class PostingInfoCard {
     years: { box: 'bg-warn-soft/70', label: 'text-warn' },
   };
 
+  /** Pay goes red when the posting says unpaid. */
+  tintOf(key: string): { box: string; label: string } {
+    return key === 'pay' && this.application().fit_json?.unpaid
+      ? { box: 'bg-danger-soft', label: 'text-danger' }
+      : this.tint[key];
+  }
+
   readonly lead = computed(() => FACTS.slice(0, 4));
   readonly meta = computed(() => FACTS.slice(4));
 

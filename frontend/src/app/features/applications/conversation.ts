@@ -3,12 +3,11 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import { catchError, of, switchMap } from 'rxjs';
 
 import { ApplicationsService } from '../../core/applications.service';
-import { GmailService } from '../../core/gmail.service';
 import { RunsService } from '../../core/runs.service';
 import { Application, MAIL_KIND_LABELS, MailItem, MailKind, MailMessage, MailThread } from '../../core/models';
-import { ToastService } from '../../core/toast.service';
+import { ReplyService, splitDraft } from '../../core/reply.service';
 import { Icon } from '../../shared/icon';
-import { DraftChat, splitDraft } from './draft-chat';
+import { DraftChat } from './draft-chat';
 
 /** A message longer than this folds behind Show more; matches line-clamp-8 in the template. */
 const FOLD_LINES = 8;
@@ -39,8 +38,8 @@ const thisYear = (d: Date) => d.getFullYear() === new Date().getFullYear();
 })
 export class Conversation {
   private readonly api = inject(ApplicationsService);
-  private readonly toast = inject(ToastService);
-  private readonly gmail = inject(GmailService);
+  /** Open in Gmail, Copy and open LinkedIn: shared with Today. */
+  readonly send = inject(ReplyService);
   private readonly runs = inject(RunsService);
 
   readonly application = input.required<Application>();
@@ -199,36 +198,6 @@ export class Conversation {
 
   toggleKindMenu(m: MailItem): void {
     this.kindMenu.update((open) => (open === m.id ? null : m.id));
-  }
-
-  /** Hired never sends: these open Gmail or LinkedIn with the reply ready to paste. */
-  openGmail(mail: MailItem): void {
-    window.open(`${this.gmailUrl()}#all/${encodeURIComponent(mail.thread_id)}`, '_blank', 'noopener');
-    this.copyReply(mail);
-  }
-
-  openCompose(mail: MailItem): void {
-    const subject = /^re:/i.test(mail.subject.trim()) ? mail.subject.trim() : `Re: ${mail.subject.trim()}`;
-    const query = new URLSearchParams({ view: 'cm', fs: '1', to: mail.from_address, su: subject, body: this.draftText(mail) });
-    // URLSearchParams writes spaces as +, which Gmail would keep; %20 it is.
-    window.open(`${this.gmailUrl()}&${query.toString().replace(/\+/g, '%20')}`, '_blank', 'noopener');
-  }
-
-  /** The synced account, not whichever Google account the browser has first. */
-  private gmailUrl(): string {
-    return `https://mail.google.com/mail/?authuser=${encodeURIComponent(this.gmail.latest()?.email ?? '0')}`;
-  }
-
-  openLinkedIn(mail: MailItem): void {
-    window.open(mail.linkedin_url, '_blank', 'noopener');
-    this.copyReply(mail);
-  }
-
-  copyReply(mail: MailItem): void {
-    navigator.clipboard.writeText(this.draftText(mail)).then(
-      () => this.toast.ok('Reply copied. Paste it in and send it yourself.'),
-      () => this.toast.error('Could not reach the clipboard.'),
-    );
   }
 
   markSent(mail: MailItem): void {

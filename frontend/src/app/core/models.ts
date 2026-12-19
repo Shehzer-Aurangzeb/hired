@@ -410,10 +410,21 @@ export interface FitAnswer {
   role: string;
   location: string;
   work_mode: string;
+  /** The pay the posting states, or "". */
+  pay?: string;
+  /** The posting says unpaid, volunteer or equity-only. */
+  unpaid?: boolean;
   score: number;
   summary: string;
   met: FitMet[];
   gaps: FitGap[];
+  /** Empty on fits scored before verdicts existed: the score's band stands in. */
+  verdict?: 'apply' | 'maybe' | 'skip' | '';
+  verdict_reason?: string;
+  /** email: the posting says to send the application to apply_email (apply_quote is its sentence). */
+  apply_method?: 'email' | 'link';
+  apply_email?: string;
+  apply_quote?: string;
 }
 
 export type ProviderName = 'ollama' | 'claude_code';
@@ -525,12 +536,18 @@ export interface Application {
   notes: string | null;
   /** The posting's facts by section. Empty fields mean the posting did not say. */
   info: Partial<PostingInfo>;
-  /** The people messaged about this posting, and what was sent and when. */
-  outreach: Contact[];
 }
 
 /** Null until sorted (or while the model step has it). See backend/app/mail.py. */
-export type MailKind = 'interview' | 'rejection' | 'recruiter' | 'linkedin_message' | 'linkedin_accept' | 'other';
+export type MailKind =
+  | 'interview'
+  | 'rejection'
+  | 'recruiter'
+  | 'linkedin_message'
+  | 'linkedin_accept'
+  | 'github_comment'
+  | 'github_merged'
+  | 'other';
 
 export const MAIL_KIND_LABELS: Record<MailKind, string> = {
   interview: 'Interview',
@@ -538,6 +555,8 @@ export const MAIL_KIND_LABELS: Record<MailKind, string> = {
   recruiter: 'Recruiter',
   linkedin_message: 'LinkedIn message',
   linkedin_accept: 'LinkedIn accept',
+  github_comment: 'GitHub comment',
+  github_merged: 'GitHub merge',
   other: 'Other',
 };
 
@@ -567,6 +586,8 @@ export interface MailItem {
   draft_run: number | null;
   draft_used_at: string | null;
   marked_sent_at: string | null;
+  /** What the email added, quoted history stripped. GET /api/mail/{id} and threads carry it. */
+  text?: string;
 }
 
 /** A message in the conversation card: only what it added (quoted history stripped). */
@@ -604,8 +625,16 @@ export interface PostingInfo {
 }
 
 export type OutreachChannel = 'linkedin' | 'email' | 'other';
-export type OutreachStatus = 'drafted' | 'sent' | 'accepted' | 'replied' | 'no_reply' | 'closed';
 export type MessageKind = 'connection_note' | 'message' | 'email' | 'follow_up' | 'reply';
+
+/** Labels for message kinds, in GLOSSARY.md words. */
+export const MESSAGE_KINDS: { key: MessageKind; label: string }[] = [
+  { key: 'connection_note', label: 'Connection note' },
+  { key: 'message', label: 'Longer message' },
+  { key: 'email', label: 'Email' },
+  { key: 'follow_up', label: 'Follow-up' },
+  { key: 'reply', label: 'Their reply' },
+];
 
 export interface OutreachMessage {
   kind: MessageKind;
@@ -614,20 +643,6 @@ export interface OutreachMessage {
   sent_at: string | null;
   /** True when this is their reply, not something sent to them. */
   from_them: boolean;
-}
-
-export interface Contact {
-  id: string;
-  name: string;
-  title: string;
-  channel: OutreachChannel;
-  /** A LinkedIn URL or an email address, only when a public page showed it. */
-  link: string;
-  status: OutreachStatus;
-  follow_up_on: string | null;
-  notes: string;
-  messages: OutreachMessage[];
-  created_at: string;
 }
 
 /** An email or a form answer, written from the application and kept on it. */
@@ -658,6 +673,8 @@ export interface RunItem {
   started_at: string;
   finished_at: string | null;
   exit_code: number | null;
+  /** Hired's own run about the skill (a summary, a skill change turn): logged, but never the skill's last run. */
+  internal: boolean;
 }
 
 /** One run from GET /api/runs/{id}, with its readable output. */

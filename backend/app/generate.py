@@ -106,6 +106,15 @@ def _remember(row: Application, cv: GeneratedCv) -> None:
     row.coverage = [item.model_dump() for item in cv.coverage]
 
 
+def attach(row: Application, profile: Profile, cv: GeneratedCv, provider: str, model: str) -> int:
+    """Prints `cv` onto its application: the PDF, its file name and what was
+    sent. Returns the page count. Shared by the CLI and the keep job."""
+    pdf, pages = to_pdf(render_html(profile, cv))
+    row.pdf, row.filename = pdf, filename(profile.identity.name, row.company)
+    _remember(row, cv)
+    row.cv_provider, row.model = provider, model
+    return pages
+
 
 def _pool(profile: Profile) -> list[Bullet]:
     """Bullets that may be printed. Blocked ones are left out entirely."""

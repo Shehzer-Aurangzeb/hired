@@ -140,6 +140,9 @@
         <span title="The selector's judgement of the match when this was generated.">
           <span class="text-fg-muted text-[12px] tracking-wide uppercase">Fit</span>
           <b class="tabular ml-1.5 text-[20px] leading-none" [class]="scoreTone(application.fit_score)">{{ application.fit_score }}<span class="text-fg-subtle text-[13px] font-medium">/10</span></b>
+          @if (application.fit_json.unpaid) {
+            <span class="bg-danger-soft text-danger ml-2 rounded-[5px] px-2 py-0.5 align-[3px] text-[12px] font-semibold">Unpaid</span>
+          }
         </span>
         <span title="Required skills from the posting that a bullet on the page named.">
           <span class="text-fg-muted text-[12px] tracking-wide uppercase">Requirements backed</span>
@@ -182,7 +185,7 @@
     <!-- What matters after applying: the posting's facts and the people messaged, side by side. -->
     <div class="mb-3 grid gap-3 lg:grid-cols-5 lg:items-start">
       <app-posting-info class="block lg:col-span-3" [application]="application" (updated)="adopt($event)" />
-      <app-outreach-panel class="block lg:col-span-2" [application]="application" (updated)="adopt($event)" />
+      <app-outreach-panel class="block lg:col-span-2" [application]="application" />
     </div>
 
     <!-- Heavy, rarely-needed-at-once material: one panel at a time, so the page stays short. -->

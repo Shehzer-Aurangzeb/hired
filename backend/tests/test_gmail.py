@@ -131,7 +131,9 @@ class FakeGoogle:
         self.history_id = "130"
 
 
-def make_client(monkeypatch, **fields):
+def make_client(monkeypatch, db_dir=None, **fields):
+    """`db_dir` puts the database in a file there: needed by tests whose skill
+    runs save from a background thread (see test_runs.client)."""
     settings = Settings(**{
         "secret_key": "t",
         "password_hash": auth.hash_password(PASSWORD),
@@ -145,8 +147,10 @@ def make_client(monkeypatch, **fields):
     auth.reset_gate()
     from app.main import app
 
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    engine = (
+        create_engine(f"sqlite:///{db_dir}/test.db", connect_args={"check_same_thread": False})
+        if db_dir
+        else create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     )
     SQLModel.metadata.create_all(engine)
 

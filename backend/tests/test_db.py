@@ -1,8 +1,10 @@
 import pytest
+from sqlalchemy import MetaData, inspect
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app.tables import Application, ProfileSource
+from app import db
+from app.tables import Application, OssProject, ProfileSource, Seen
 
 
 @pytest.fixture
@@ -134,3 +136,113 @@ def test_demo_answers_pass_the_same_checks_as_real_ones():
     cv = Demo().run("anything", tasks.CV_SCHEMA)
     assert tasks.check_cv(cv, parse_text(source)).title_id == "frontend"
     assert Path(demo.PROFILE).exists()
+
+
+# ---------- the watch list becomes OSS projects ----------
+
+
+def test_oss_project_status_is_constrained(session: Session):
+    session.add(OssProject(repo="pallets/flask", status="watching"))
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
+def old_watch_list(monkeypatch) -> list[str]:
+    """A database from before OSS projects: an oss_watch table with two repos,
+    one of them already a project. Returns the backups init_db makes."""
+    backups = []
+    monkeypatch.setattr(db, "_backup", lambda: backups.append("backup"))
+    SQLModel.metadata.create_all(db.engine)
+    with db.engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE TABLE oss_watch (id INTEGER PRIMARY KEY, repo VARCHAR NOT NULL UNIQUE, added DATETIME NOT NULL)")
+        connection.exec_driver_sql(
+            "INSERT INTO oss_watch (repo, added) VALUES ('pallets/flask', '2026-12-01 10:00:00'), "
+            "('django/django', '2026-12-02 10:00:00')")
+    with Session(db.engine) as session:
+        session.add(OssProject(repo="pallets/flask", status="active", notes="Kept."))
+        session.commit()
+    return backups
+
+
+def projects() -> list[tuple]:
+    with Session(db.engine) as session:
+        rows = session.exec(select(OssProject).order_by(OssProject.id)).all()
+        return [(p.repo, p.status, p.watched, p.notes) for p in rows]
+
+
+def test_startup_turns_the_watch_list_into_watched_projects_once(monkeypatch):
+    backups = old_watch_list(monkeypatch)
+    db.init_db()
+    assert backups == ["backup"]
+    assert projects() == [("pallets/flask", "active", True, "Kept."), ("django/django", "suggested", True, "")]
+    assert not inspect(db.engine).has_table("oss_watch")
+    db.init_db()
+    assert backups == ["backup"]
+    assert len(projects()) == 2
+
+
+def test_a_failed_backup_keeps_the_watch_list(monkeypatch):
+    old_watch_list(monkeypatch)
+
+    def fail():
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(db, "_backup", fail)
+    with pytest.raises(RuntimeError):
+        db.init_db()
+    assert inspect(db.engine).has_table("oss_watch")
+    assert projects() == [("pallets/flask", "active", False, "Kept.")]
+
+
+# ---------- seen gains the dropped kind ----------
+
+
+def _old_seen_table() -> None:
+    SQLModel.metadata.create_all(db.engine)
+    with db.engine.begin() as connection:
+        connection.exec_driver_sql("DROP TABLE seen")
+        connection.exec_driver_sql(
+            "CREATE TABLE seen (id INTEGER NOT NULL, company_key VARCHAR NOT NULL, role_key VARCHAR NOT NULL, "
+            "url VARCHAR, kind VARCHAR NOT NULL, reason VARCHAR, company VARCHAR NOT NULL, role VARCHAR, "
+            "created_at DATETIME NOT NULL, PRIMARY KEY (id), "
+            "CONSTRAINT seen_kind CHECK (kind IN ('skipped', 'blocked')), "
+            "CONSTRAINT seen_key UNIQUE (kind, company_key, role_key))")
+        connection.exec_driver_sql(
+            "INSERT INTO seen VALUES (4, 'kong', '', NULL, 'blocked', 'No remote', 'Kong', NULL, '2026-12-01 10:00:00'), "
+            "(7, 'initech', 'engineer', 'https://initech.example.com/1', 'skipped', NULL, 'Initech', 'Engineer', "
+            "'2026-12-02 10:00:00')")
+
+
+def test_startup_widens_an_old_seen_check_and_keeps_every_row(monkeypatch):
+    backups = []
+    monkeypatch.setattr(db, "_backup", lambda: backups.append("backup"))
+    _old_seen_table()
+    db.init_db()
+    db.init_db()
+    assert backups == ["backup"]
+    with Session(db.engine) as session:
+        rows = [(s.id, s.kind, s.company, s.role, s.url, s.reason) for s in session.exec(select(Seen).order_by(Seen.id))]
+        assert rows == [(4, "blocked", "Kong", None, None, "No remote"),
+                        (7, "skipped", "Initech", "Engineer", "https://initech.example.com/1", None)]
+        session.add(Seen(kind="dropped", company_key="hooli", role_key="engineer", company="Hooli", role="Engineer",
+                         reason="stale"))
+        session.commit()
+
+
+def test_a_seen_rebuild_that_fails_partway_leaves_the_old_table(monkeypatch):
+    monkeypatch.setattr(db, "_backup", lambda: None)
+    _old_seen_table()
+
+    def create_then_fail(connection):
+        SQLModel.metadata.tables["seen"].to_metadata(MetaData()).create(connection)
+        raise RuntimeError("killed mid-swap")
+
+    monkeypatch.setattr(Seen.__table__, "create", create_then_fail)
+    with pytest.raises(RuntimeError):
+        db.init_db()
+    with db.engine.connect() as connection:
+        names = {r[0] for r in connection.exec_driver_sql("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        sql = connection.exec_driver_sql("SELECT sql FROM sqlite_master WHERE name = 'seen'").scalar()
+        count = connection.exec_driver_sql("SELECT count(*) FROM seen").scalar()
+    assert "seen_old" not in names and "'dropped'" not in sql and count == 2
