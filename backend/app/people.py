@@ -10,15 +10,12 @@ import threading
 import unicodedata
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
-from . import runs
 from .db import SessionDep
-from .oss import _message, folder
 from .tables import Application, Person
 
 log = logging.getLogger(__name__)
@@ -134,18 +131,6 @@ def _new(contact: dict, k: str) -> Person:
                   **({"created_at": datetime.fromisoformat(made).replace(tzinfo=None)} if made else {}))
 
 
-def _unmigrated(session: Session) -> dict[str, dict]:
-    """JSON contacts by name key. A person with one of these keys and no
-    application yet is waiting for the migration: until then the log gives it
-    only dates, and the targets nothing, so the JSON's own fields and messages
-    land first. ponytail: goes with Application.outreach (docs/adr/0006)."""
-    return {name_key(c.get("name", "")): c for a in session.exec(select(Application).where(Application.outreach != []))
-            for c in a.outreach if name_key(c.get("name", ""))}
-
-
-DATES = ("sent_on", "accepted_on", "replied_on", "follow_up_due")
-
-
 def migrate(session: Session) -> int:
     """Upserts every contact in Application.outreach by name key, through fill,
     so a rerun changes nothing. Application.outreach is only read. Returns how
@@ -186,236 +171,10 @@ def migrate_safely(engine: Engine) -> None:
         log.warning("Outreach migration failed: %s", type(error).__name__)
 
 
-LOG = "outreach/outreach-log.md"
-TARGETS = ("outreach/targets-A.md", "outreach/targets-B.md")
-ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
-
-
-def _iso(cell: str) -> date | None:
-    """An ISO date cell; "n/a" and free text are None."""
-    try:
-        return date.fromisoformat(cell.strip())
-    except ValueError:
-        return None
-
-
-def _due(cell: str, year: int) -> date | None:
-    """The Follow-up cell: ISO as is, "7 Dec" in the log's year, else None."""
-    try:
-        return _iso(cell) or datetime.strptime(f"{cell.strip()} {year}", "%d %b %Y").date()
-    except ValueError:
-        return None
-
-
-def _rows(text: str) -> dict[str, list[dict]]:
-    """The tracker table's people by row number, as person fields. One row can
-    name two people, split by ";". A blank line inside the table is skipped."""
-    # ponytail: one year for the whole log; a log running into January needs a per-row year.
-    year = int(m.group()[:4]) if (m := ISO.search(text)) else date.today().year
-    header, found = None, {}
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        if not line.startswith("|"):
-            if header:
-                break
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if header is None:
-            if cells[0] == "#" and "Person" in cells:
-                header = cells
-            continue
-        if set("".join(cells)) <= set("-: "):
-            continue
-        row = dict(zip(header, cells))
-        notes = row.get("Notes", "")
-        app = re.search(r"Hired id (\d+)", notes)
-        shared = {
-            "company": row.get("Company", ""), "notes": notes,
-            "channel": "email" if row.get("Channel", "").lower().startswith("email") else "linkedin",
-            "application_id": int(app.group(1)) if app else None,
-            "sent_on": _iso(row.get("Sent", "")), "accepted_on": _iso(row.get("Accepted", "")),
-            "replied_on": _iso(row.get("Replied", "")), "follow_up_due": _due(row.get("Follow-up", ""), year),
-        }
-        for part in row.get("Person", "").split(";"):
-            title = re.search(r"\(([^)]*)\)", part)
-            # A parenthetical holding an address isn't a title.
-            title = title.group(1).strip() if title and "@" not in title.group(1) else ""
-            name = " ".join(re.sub(r"\([^)]*\)", " ", part).split())
-            if name:
-                found.setdefault(row.get("#", ""), []).append({"name": name, "title": title, **shared})
-    if header is None:
-        raise ValueError('no "| # | ... | Person |" table')
-    return found
-
-
-KINDS = {"connection note": "connection_note", "message": "message", "email": "email", "follow-up": "follow_up"}
-
-
-def _kind(label: str) -> str:
-    """The kind whose word comes first in the label ("Direct message SENT ... Follow-up 19 Dec" is a message)."""
-    at = {kind: i for word, kind in KINDS.items() if (i := label.lower().find(word)) >= 0}
-    return min(at, key=at.get, default="message")
-
-
-def _sections(text: str) -> dict[str, list[tuple[str, list[dict]]]]:
-    """The blockquotes under each "### N." heading, by row number N ("2a" is
-    row 2), with the heading. Each quote's kind and sent date come from the
-    bullet before it that ends with ":", else from the heading."""
-    found: dict[str, list[tuple[str, list[dict]]]] = {}
-    number = heading = label = None
-    quote: list[str] = []
-
-    def flush():
-        if quote and number:
-            sent = re.search(r"sent (\d{4}-\d{2}-\d{2})", label or heading, re.I)
-            found[number][-1][1].append({"kind": _kind(label or heading), "text": "\n".join(quote).strip(),
-                                         "sent_at": sent.group(1) if sent else None, "from_them": False})
-        quote.clear()
-
-    for line in text.splitlines() + [""]:
-        if line.startswith(">"):
-            quote.append(line[1:].removeprefix(" ").rstrip())
-            continue
-        flush()
-        if line.startswith("#"):
-            section = re.match(r"### (\d+)\w*\.\s*(.*)", line)
-            number, heading, label = (section.group(1), section.group(2), None) if section else (None, None, None)
-            if number:
-                found.setdefault(number, []).append((heading, []))
-        elif line.startswith("- "):
-            label = line if line.rstrip().endswith(":") else None
-    return found
-
-
-def read_log(session: Session, root: Path, errors: list[dict]) -> dict:
-    """Upserts every person in the log's tracker table by name key, through fill.
-    A log that can't be read changes nothing."""
-    try:
-        text = (root / LOG).read_text(encoding="utf-8")
-        rows, sections = _rows(text), _sections(text)
-    except (OSError, UnicodeDecodeError, ValueError) as error:
-        errors.append({"file": LOG, "message": _message(error)})
-        return {}
-    found = {p.key: p for p in session.exec(select(Person))}
-    apps = set(session.exec(select(Application.id)))
-    contacts = _unmigrated(session)
-    counts = {"people": 0, "created": 0, "changed": 0}
-    for number, persons in rows.items():
-        for fields in persons:
-            k = name_key(fields["name"])
-            p = found.get(k)
-            if p is None:
-                p = found[k] = _new(contacts[k], k) if k in contacts else Person(
-                    name=fields["name"], key=k, channel=fields["channel"])
-                counts["created"] += 1
-            if fields["application_id"] not in apps:
-                fields["application_id"] = None
-            # A section's messages go to the row's person its heading names.
-            fields["messages"] = [m for heading, messages in sections.get(number, [])
-                                  if re.search(rf"\b{re.escape(k)}\b", name_key(heading)) for m in messages]
-            if k in contacts and p.application_id is None:
-                fields = {f: fields[f] for f in DATES}
-            changes = fill(p, {f: v for f, v in fields.items() if f != "name"})
-            for f, v in changes.items():
-                setattr(p, f, v)
-            if changes or p.id is None:
-                counts["changed"] += p.id is not None
-                session.add(p)
-            counts["people"] += 1
-    return counts
-
-
-URL = re.compile(r"https?://[^\s,;)]+")
-
-
-def _targets(text: str) -> list[dict]:
-    """Each "## " section's primary: name, title, the links in its bullet and
-    the bullets under it, and the backups' names."""
-    found, block = [], False
-    for line in text.splitlines():
-        if line.startswith("## "):
-            block = False
-        elif primary := re.match(r"- \*\*Primary: (.+?)\*\*(.*)", line):
-            name, _, title = primary.group(1).partition(",")  # "Name, Title" or "Name** - Title. Source: ..."
-            title = title or primary.group(2).removeprefix(" - ").split(". ")[0]
-            found.append({"name": name.strip(), "title": title.strip(), "links": [], "backups": []})
-            block = True
-        elif line.startswith("- "):
-            block = False
-            if found and line.startswith("- Backup") and (backup := re.search(r"\*\*(.+?)\*\*", line)):
-                found[-1]["backups"].append(backup.group(1).split(",")[0].strip())
-        if block:
-            found[-1]["links"] += [u.rstrip(".") for u in URL.findall(line)]
-    return found
-
-
-def read_targets(session: Session, root: Path, errors: list[dict]) -> int:
-    """Adds each matched primary's research to their notes once (skipped when
-    the notes hold its first link), and the title when empty. Creates nobody."""
-    contacts = _unmigrated(session)
-    found = {p.key: p for p in session.exec(select(Person)) if p.key not in contacts or p.application_id}
-    added = 0
-    for name in TARGETS:
-        try:
-            targets = _targets((root / name).read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError) as error:
-            errors.append({"file": name, "message": _message(error)})
-            continue
-        for t in targets:
-            p = found.get(name_key(t["name"]))
-            if p is None:
-                continue
-            research = " ".join(filter(None, (
-                f"Research ({Path(name).name}):", t["title"] and f"{t['title']}.",
-                t["links"] and f"Sources: {', '.join(t['links'])}.",
-                t["backups"] and f"Backups: {', '.join(t['backups'])}.")))
-            changes = fill(p, {"title": t["title"]})
-            if (t["links"] or [research])[0] not in p.notes:
-                changes["notes"] = f"{p.notes}\n\n{research}".strip()
-                added += 1
-            for f, v in changes.items():
-                setattr(p, f, v)
-            if changes:
-                session.add(p)
-    return added
-
-
-def import_trackers(session: Session, root: Path) -> dict:
-    """The one import entry point: the log, then the targets' research. Files
-    are only read. Returns the counts and each file that failed."""
-    with _import_lock:
-        errors: list[dict] = []
-        try:
-            counts = read_log(session, root, errors)
-            if counts:  # a log that can't be read changes nothing
-                counts["research"] = read_targets(session, root, errors)
-            session.commit()
-        except Exception as error:  # never stops the app
-            session.rollback()
-            counts = {}
-            errors.append({"file": "outreach import", "message": _message(error)})
-        return {"counts": counts, "errors": errors}
-
-
-# ponytail: global lock, as in the sibling importers; imports are rare and short.
-# It orders imports only: a mail write racing an import can lose fill-only-empty
-# on the same field. Re-check inside the commit if that ever shows up.
-_import_lock = threading.Lock()
-
-
-def import_safely(engine: Engine) -> None:
-    """For startup and after an outreach run: a failure is logged, never raised."""
-    try:
-        with Session(engine) as session:
-            result = import_trackers(session, folder())
-        for error in result["errors"]:
-            log.warning("Outreach import: %s: %s", error["file"], error["message"])
-    except Exception as error:
-        log.warning("Outreach import failed: %s", type(error).__name__)
-
-
-runs.AFTER_RUN["outreach"] = import_safely
+# ponytail: global lock; orders the panel's writes and the Sent and Stop steps
+# in this process only. cli.py and mail fill-only-empty can still race them on
+# one field; re-check inside the commit if that ever shows up.
+_lock = threading.Lock()
 
 
 router = APIRouter()
@@ -466,8 +225,7 @@ def record_sent(p: Person, day: date) -> str:
     step = ("sent_on" if p.sent_on is None else
             "messaged_on" if p.accepted_on and p.messaged_on is None else "followed_up_on")
     setattr(p, step, day)
-    # A stored due date beats the computed one (state) and the log import refills an empty
-    # one, so the new date is stored, not cleared. state ignores it after the follow-up.
+    # A stored due date beats the computed one (state), so the new date is stored, not cleared. state ignores it after the follow-up.
     p.follow_up_due = day + timedelta(FOLLOW_UP_DAYS)
     return step
 
@@ -523,7 +281,7 @@ def _step(session: Session, person_id: int, step: Step) -> dict:
     from . import today
 
     day = today.local_day()
-    with _import_lock:  # as interviews: never interleave with an import's fill
+    with _lock:
         try:
             p = apply_step(session, person_id, step, day)
         except ValueError as error:

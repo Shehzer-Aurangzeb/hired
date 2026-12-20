@@ -89,10 +89,9 @@ def test_draft_reply_runs_answer_writer_and_saves_the_draft(api):
     assert "Globex" in prompt  # the linked application
     assert "confirm your availability" in prompt  # the email text
     assert prompt.endswith(sorting.OUTPUT_ONLY)
-    # Someone else's email: no web, no Bash, edits only to the voice files.
+    # Someone else's email: only the read tools test_mail_cli pins.
     tools = command[command.index("--allowedTools") + 1:command.index("--disallowedTools")]
     assert tools == sorting.DRAFT_TOOLS
-    assert not any(t.startswith(("Web", "Bash")) or t == "Edit(./**)" for t in tools)
     # The run log shows a label, not the email.
     assert api.get("/api/runs").json()[0]["args"] == f"reply to email {mail}"
 

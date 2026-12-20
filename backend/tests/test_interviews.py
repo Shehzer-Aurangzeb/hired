@@ -1,40 +1,54 @@
-"""Interviews: the tracker import (interviews.import_trackers) on a temp Job
-Search folder holding a copy of the real interview/tracker.md, GET
-/api/interviews through the test client, and cli.py interviews-import.
-"Today" is 2026-12-18."""
+"""Interviews: GET/PATCH /api/interviews through the test client, cli.py
+interview, sheet, story and platform, mail linking and the Today prep row, on
+processes seeded the way the tracker import left them before the cutover
+(docs/adr/0008). "Today" is 2026-12-18."""
 
 import io
-import shutil
 import sys
 from datetime import date, datetime, timedelta
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, select
 
-from app import auth, cli, db, interviews, mail, runs, today
-from app.tables import AnswerSheet, AskedQuestion, Application, InterviewPlatform, InterviewProcess, Mail, PrepItem, Story
+from app import auth, cli, db, mail, today
+from app.tables import AnswerSheet, AskedQuestion, Application, InterviewPlatform, InterviewProcess, Mail, Story
 from test_gmail import PASSWORD, make_client
 
-FIXTURES = Path(__file__).parent / "fixtures"
 DAY = date(2026, 12, 18)
 
-
-def job_search(root: Path) -> Path:
-    folder = root / "Job Search"
-    (folder / "interview").mkdir(parents=True)
-    shutil.copy(FIXTURES / "interview-tracker.md", folder / "interview/tracker.md")
-    for name in ("gvoyages-answers", "carvio-answers", "pivot-operations-answers", "canopy-circle-answers",
-                 "pivot-operations-asked-questions", "story-bank", "interview-platforms"):
-        shutil.copy(FIXTURES / f"interview-{name}.md", folder / f"interview/{name}.md")
-    shutil.copy(FIXTURES / "interview-platforms.md", folder / "interview-platforms.md")
-    return folder
+# (company, role, stage text, next text, closed on, closed reason, the linked application's role)
+PROCESSES = [
+    ("G Voyages", "", "HireVue DONE 2026-12-06, PASSED. Invited 2026-12-16 to a 1 hour Google Meet interview",
+     "Interviews are early January.", None, None, "Intermediate Mobile Developer"),
+    ("Emberly", "Applied via Wellfound Oct 5",
+     "Pre-interview forms + 3 h technical test DONE Oct 2026. Invited 2026-12-15 to a live 15-min technical interview",
+     "Confirmation email sent to dorian@emberly.com 2026-12-16, asked for Mon Dec 21 only.", None, None, None),
+    ("Canopy Circle", "Website Lead (volunteer, remote, 2-5 h/week, 4 months)",
+     "Live call DONE 2026-12-08, contract received 2026-12-13", "Onboarding starts January 2027.", None, None, None),
+    ("Carvio", "", "REJECTED 2026-12-04 after the recruiter screen", "Closed.",
+     date(2026, 12, 4), "rejected after the recruiter screen", "Full-Stack Software Engineer"),
+    ("Pivot Operations", "", "REJECTED 2026-12-08 after the Spark Hire recorded video (done 2026-12-02)", "Closed.",
+     date(2026, 12, 8), "rejected after the Spark Hire recorded video", "Full Stack Developer (Pivot)"),
+    ("Flintwood Group", "Full-Stack Developer (contract)",
+     "LoanLane take-home submitted 2026-11-28 (repo github.com/Shehzer-Aurangzeb/LoanLane)",
+     "Interview walking through the build.", None, None, None),
+]
+SHEETS = {"g voyages": "gvoyages-answers.md", "canopy circle": "canopy-circle-answers.md",
+          "carvio": "carvio-answers.md", "pivot operations": "pivot-operations-answers.md"}
+STORIES = [('Intro: "Tell me about yourself"', "- Two years full stack at a small studio."),
+           ("Clinic management system (pride, architecture, data safety)", "- Built it end to end."),
+           ("Soft answers from G Voyages (HireVue, 2026-12)", "- Favourite app: Duolingo (learning French).")]
+PLATFORMS = [("Spark Hire", "First used: Pivot Operations, Software Engineer, 2026-12."),
+             ("Test Partnership", "First used: an earlier application."),
+             ("Live recruiter screen on Zoom", "First used: Carvio, 2026-12-03."),
+             ("HireVue", "First used: G Voyages, Intermediate Mobile Developer (React Native), invite 2026-12-04.")]
+PIVOT_Q1 = "Your current situation, and what are you looking for in a next role?"
+PIVOT_Q2 = "The biggest shift in how you work or think as an engineer (1.5 min)"
 
 
 def applications(engine) -> None:
-    """Saved applications for three of the six companies; Pivot twice, the newer one wins."""
+    """Saved applications for three of the six companies; Pivot twice, the newer one is linked."""
     with Session(engine) as session:
         for company, role, made in (("Pivot", "Old Pivot role", datetime(2026, 11, 1)),
                                     ("Pivot", "Full Stack Developer (Pivot)", datetime(2026, 11, 20)),
@@ -45,26 +59,31 @@ def applications(engine) -> None:
         session.commit()
 
 
-@pytest.fixture
-def engine(monkeypatch):
-    monkeypatch.setattr(today, "local_day", lambda: DAY)
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine)
-    applications(engine)
-    return engine
+def seed(engine) -> None:
+    """The six processes, four answer sheets, the stories, the platforms and
+    Pivot's two imported (not logged) questions."""
+    from app.interviews import key
 
-
-def run_import(engine, folder: Path) -> dict:
     with Session(engine) as session:
-        return interviews.import_trackers(session, folder)
-
-
-FIELDS = ("company", "role", "closed_reason", "closed_on", "application_id")
-
-
-def rows(engine) -> dict[str, dict]:
-    with Session(engine) as session:
-        return {p.key: {k: getattr(p, k) for k in FIELDS} for p in session.exec(select(InterviewProcess))}
+        apps = {a.role: a.id for a in session.exec(select(Application))}
+        ids = {}
+        for company, role, stage, next_text, closed_on, reason, app_role in PROCESSES:
+            row = InterviewProcess(key=key(company), company=company, role=app_role or role, stage_text=stage,
+                                   next_text=next_text, closed_on=closed_on, closed_reason=reason,
+                                   application_id=apps.get(app_role))
+            session.add(row)
+            session.flush()
+            ids[row.key] = row.id
+        for k, file in SHEETS.items():
+            session.add(AnswerSheet(process_id=ids[k], file=file, text=f"# {k.title()} interview, answers\n"))
+        for i, (title, body) in enumerate(STORIES):
+            session.add(Story(key=key(title), title=title, body=body, position=i))
+        for i, (name, body) in enumerate(PLATFORMS):
+            session.add(InterviewPlatform(key=key(name), name=name, body=body, position=i))
+        for q in (PIVOT_Q1, PIVOT_Q2):
+            session.add(AskedQuestion(process_id=ids["pivot operations"], question=q, answer="An answer.",
+                                      asked_on=date(2026, 12, 3)))
+        session.commit()
 
 
 def app_id(engine, role: str) -> int:
@@ -72,246 +91,18 @@ def app_id(engine, role: str) -> int:
         return session.exec(select(Application).where(Application.role == role)).one().id
 
 
-# Import seam
-
-
-def test_the_real_tracker_imports(engine, tmp_path):
-    result = run_import(engine, job_search(tmp_path))
-    assert result["errors"] == []
-    assert result["counts"] == {"processes": 6, "active": 4, "closed": 2, "sheets": 4, "stories": 3, "platforms": 4,
-                                "asked": 2}
-    got = rows(engine)
-    assert sorted(k for k, r in got.items() if r["closed_reason"] is None) == [
-        "canopy circle", "emberly", "flintwood group", "g voyages"]
-    assert got["carvio"]["closed_reason"] == "rejected after the recruiter screen"
-    assert got["carvio"]["closed_on"] == date(2026, 12, 4)
-    assert got["pivot operations"]["closed_reason"] == "rejected after the Spark Hire recorded video"
-    assert got["pivot operations"]["closed_on"] == date(2026, 12, 8)
-
-
-def test_processes_link_to_their_application_by_company(engine, tmp_path):
-    result = run_import(engine, job_search(tmp_path))
-    got = rows(engine)
-    assert got["pivot operations"]["application_id"] == app_id(engine, "Full Stack Developer (Pivot)")
-    assert got["g voyages"]["application_id"] == app_id(engine, "Intermediate Mobile Developer")
-    assert got["carvio"]["application_id"] == app_id(engine, "Full-Stack Software Engineer")
-    assert got["emberly"]["application_id"] is None and got["canopy circle"]["application_id"] is None
-    assert result["notes"] == ["Canopy Circle has no application.", "Emberly has no application.",
-                               "Flintwood Group has no application."]
-    # The role comes from the application when linked, else from the tracker.
-    assert got["pivot operations"]["role"] == "Full Stack Developer (Pivot)"
-    assert got["g voyages"]["role"] == "Intermediate Mobile Developer"
-    assert got["flintwood group"]["role"] == "Full-Stack Developer (contract)"
-
-
-def test_a_second_import_adds_and_changes_nothing(engine, tmp_path):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    first = rows(engine)
-    with Session(engine) as session:
-        stamps = {p.key: p.updated_at for p in session.exec(select(InterviewProcess))}
-    run_import(engine, folder)
-    assert rows(engine) == first
-    with Session(engine) as session:
-        assert {p.key: p.updated_at for p in session.exec(select(InterviewProcess))} == stamps
-
-
-def drop_row(folder: Path, company: str) -> None:
-    tracker = folder / "interview/tracker.md"
-    tracker.write_text("\n".join(l for l in tracker.read_text().splitlines() if not l.startswith(f"| {company} |")))
-
-
-def test_a_removed_row_is_deleted(engine, tmp_path):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    drop_row(folder, "Flintwood Group")
-    result = run_import(engine, folder)
-    assert "flintwood group" not in rows(engine)
-    assert result["counts"]["processes"] == 5
-
-
-@pytest.mark.parametrize("owned", ["stages", "date", "pending", "prep"])
-def test_a_removed_row_with_hired_data_stays_and_is_reported(engine, tmp_path, owned):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    with Session(engine) as session:
-        row = session.exec(select(InterviewProcess).where(InterviewProcess.key == "emberly")).one()
-        if owned == "stages":
-            row.stages = ["Forms", "Live technical"]
-        elif owned == "date":
-            row.next_date = date(2026, 12, 21)
-        elif owned == "pending":
-            row.next_label = "time pending"
-        else:
-            session.add(PrepItem(process_id=row.id, text="Rehearse the redis export"))
-        session.add(row)
-        session.commit()
-    drop_row(folder, "Emberly")
-    result = run_import(engine, folder)
-    assert "emberly" in rows(engine)
-    assert "Emberly is gone from the tracker but has Hired data, so it stays." in result["notes"]
-
-
-def test_a_re_import_keeps_hired_owned_fields(engine, tmp_path):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    with Session(engine) as session:
-        row = session.exec(select(InterviewProcess).where(InterviewProcess.key == "emberly")).one()
-        row.stages, row.current, row.next_date = ["Forms", "Live technical"], 1, date(2026, 12, 21)
-        session.add(row)
-        session.commit()
-    run_import(engine, folder)
-    with Session(engine) as session:
-        row = session.exec(select(InterviewProcess).where(InterviewProcess.key == "emberly")).one()
-        assert (row.stages, row.current, row.next_date) == (["Forms", "Live technical"], 1, date(2026, 12, 21))
-
-
-def sheets(engine) -> dict[str, str]:
-    with Session(engine) as session:
-        return {p.key: s.file for s, p in session.exec(
-            select(AnswerSheet, InterviewProcess).where(AnswerSheet.process_id == InterviewProcess.id))}
-
-
-def sections(engine, table) -> list[tuple]:
-    with Session(engine) as session:
-        return [(getattr(r, "title", None) or r.name, r.body)
-                for r in session.exec(select(table).order_by(table.position))]
-
-
-def test_answer_sheets_match_processes_and_an_unknown_one_is_reported(engine, tmp_path):
-    folder = job_search(tmp_path)
-    (folder / "interview/acme-answers.md").write_text("# Acme interview, answers\n")
-    result = run_import(engine, folder)
-    assert sheets(engine) == {"g voyages": "gvoyages-answers.md", "carvio": "carvio-answers.md",
-                              "pivot operations": "pivot-operations-answers.md",
-                              "canopy circle": "canopy-circle-answers.md"}
-    assert [e["file"] for e in result["errors"]] == ["interview/acme-answers.md"]
-    assert result["counts"]["sheets"] == 4
-
-
-def test_stories_and_platforms_import_in_file_order(engine, tmp_path):
-    run_import(engine, job_search(tmp_path))
-    assert sections(engine, Story) == [
-        ('Intro: "Tell me about yourself"',
-         "- Full-stack, Montreal, almost 4 years.\n- Approved: `carvio-answers.md` Q1."),
-        ("Clinic management system (pride, architecture, data safety)",
-         "- Built end to end myself, live with a clinic back home.\n"
-         "- Approved: `pivot-operations-answers.md` 1d and 3."),
-        ("Soft answers from G Voyages (HireVue, 2026-12)", "- Favourite app: Duolingo (learning French)."),
-    ]
-    assert [name for name, _ in sections(engine, InterviewPlatform)] == [
-        "Spark Hire", "Test Partnership", "Live recruiter screen on Zoom", "HireVue"]
-    assert sections(engine, InterviewPlatform)[2][1] == (
-        "First used: Carvio, 2026-12-03, 30 minutes, with a non-technical recruiter.")
-
-
-def test_file_owned_text_is_overwritten_and_removed_sections_go(engine, tmp_path):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    bank = folder / "interview/story-bank.md"
-    bank.write_text(bank.read_text().replace("almost 4 years", "4 years").split("## Clinic")[0])
-    (folder / "interview/carvio-answers.md").unlink()
-    (folder / "interview/interview-platforms.md").unlink()
-    result = run_import(engine, folder)
-    assert result["errors"] == []
-    assert sections(engine, Story) == [
-        ('Intro: "Tell me about yourself"', "- Full-stack, Montreal, 4 years.\n- Approved: `carvio-answers.md` Q1.")]
-    assert "carvio" not in sheets(engine)
-    assert "HireVue" not in [name for name, _ in sections(engine, InterviewPlatform)]
-
-
-def test_a_rerun_adds_no_sheets_stories_or_platforms(engine, tmp_path):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    first = (sheets(engine), sections(engine, Story), sections(engine, InterviewPlatform))
-    run_import(engine, folder)
-    assert (sheets(engine), sections(engine, Story), sections(engine, InterviewPlatform)) == first
-
-
-def test_unreadable_files_keep_their_rows(engine, tmp_path):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    first = (sheets(engine), sections(engine, Story), sections(engine, InterviewPlatform))
-    for name in ("interview/carvio-answers.md", "interview/story-bank.md", "interview-platforms.md"):
-        (folder / name).write_bytes(b"\xff\xfe broken")
-    result = run_import(engine, folder)
-    assert [e["file"] for e in result["errors"]] == [
-        "interview/carvio-answers.md", "interview/story-bank.md", "interview-platforms.md"]
-    assert (sheets(engine), sections(engine, Story), sections(engine, InterviewPlatform)) == first
-    assert (result["counts"]["stories"], result["counts"]["platforms"]) == (3, 4)
-
-
-def test_a_missing_interview_folder_keeps_every_row(engine, tmp_path):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    first = (sheets(engine), sections(engine, Story), sections(engine, InterviewPlatform))
-    shutil.rmtree(folder / "interview")
-    result = run_import(engine, folder)
-    assert [e["file"] for e in result["errors"]] == ["interview/tracker.md"]
-    assert (sheets(engine), sections(engine, Story), sections(engine, InterviewPlatform)) == first
-
-
-def test_a_story_bank_without_an_intro_keeps_every_story(engine, tmp_path):
-    folder = job_search(tmp_path)
-    bank = folder / "interview/story-bank.md"
-    bank.write_text("## One\nFirst.\n\n## Two\nSecond.\n")
-    run_import(engine, folder)
-    assert sections(engine, Story) == [("One", "First."), ("Two", "Second.")]
-
-
-def test_repeats_are_reported_and_the_first_kept(engine, tmp_path):
-    folder = job_search(tmp_path)
-    (folder / "interview/interview-platforms.md").write_text("## Spark Hire (again)\nOther notes.\n")
-    shutil.copy(folder / "interview/gvoyages-answers.md", folder / "interview/g-voyages-answers.md")
-    result = run_import(engine, folder)
-    assert sorted(e["file"] for e in result["errors"]) == [
-        "interview-platforms.md and interview/interview-platforms.md", "interview/gvoyages-answers.md"]
-    assert sheets(engine)["g voyages"] == "g-voyages-answers.md"
-    assert [name for name, _ in sections(engine, InterviewPlatform)] == [
-        "Spark Hire", "Test Partnership", "Live recruiter screen on Zoom"]
-    assert sections(engine, InterviewPlatform)[0][1] != "Other notes."
-
-
-@pytest.mark.parametrize("content", [None, "# Interview tracker\n\nNo table here.\n"])
-def test_a_missing_or_broken_tracker_is_reported_and_keeps_the_rows(engine, tmp_path, content):
-    folder = job_search(tmp_path)
-    run_import(engine, folder)
-    tracker = folder / "interview/tracker.md"
-    if content is None:
-        tracker.unlink()
-    else:
-        tracker.write_text(content)
-    result = run_import(engine, folder)
-    assert [e["file"] for e in result["errors"]] == ["interview/tracker.md"]
-    assert len(rows(engine)) == 6
-
-
-def test_an_interview_prep_run_re_imports():
-    assert runs.AFTER_RUN["interview-prep"] is interviews.import_safely
-
-
-def test_cli_interviews_import(monkeypatch, tmp_path, capsys):
-    folder = job_search(tmp_path)
-    monkeypatch.setattr(interviews, "folder", lambda: folder)
-    assert cli.main(["interviews-import"]) == 0
-    out = capsys.readouterr().out
-    assert "6 processes, 4 active, 2 closed, 4 sheets, 3 stories, 4 platforms" in out
-    assert "Emberly has no application." in out
-
-
 # Route seam
 
 
 @pytest.fixture
-def api(monkeypatch, tmp_path):
-    folder = job_search(tmp_path)
-    app, engine = make_client(monkeypatch, job_search_dir=str(folder))
+def api(monkeypatch):
+    app, engine = make_client(monkeypatch)
     monkeypatch.setattr(today, "local_day", lambda: DAY)
     applications(engine)
-    run_import(engine, folder)
+    seed(engine)
     with TestClient(app) as client:
         client.post("/api/auth/login", json={"password": PASSWORD})
-        client.engine, client.folder = engine, folder
+        client.engine = engine
         yield client
     app.dependency_overrides.clear()
     auth.reset_gate()
@@ -351,7 +142,7 @@ def test_interviews_lists_active_and_closed(api):
         ("Pivot Operations", "rejected after the Spark Hire recorded video"),
         ("Carvio", "rejected after the recruiter screen"),
     ]
-    assert body["errors"] == [] and body["imported_at"]
+    assert set(body) == {"counts", "active", "closed"}  # no import status after the cutover
 
 
 @pytest.mark.parametrize("days, chip, hot", [(0, "today", True), (1, "tomorrow", True), (2, "in 2 days", True),
@@ -466,16 +257,6 @@ def test_a_prep_tick_persists(api):
     assert api.put(f"/api/interviews/{other}/prep/{item['id']}", json={"done": True}).status_code == 404
 
 
-def test_a_re_import_keeps_what_an_edit_set(api, tmp_path):
-    pid = set_process(api.engine, "emberly")
-    edited = api.patch(f"/api/interviews/{pid}", json={
-        "stages": ["Forms", "Live"], "current": 1, "next_label": "time pending", "prep": [{"text": "A"}]}).json()
-    api.put(f"/api/interviews/{pid}/prep/{edited['prep'][0]['id']}", json={"done": True})
-    edited = api.get(f"/api/interviews/{pid}").json()
-    run_import(api.engine, tmp_path / "Job Search")
-    assert api.get(f"/api/interviews/{pid}").json() == edited
-
-
 def test_a_past_date_shows_plain_and_not_hot(api):
     set_process(api.engine, "canopy circle", next_date=DAY - timedelta(days=3))
     card = next(p for p in api.get("/api/interviews").json()["active"] if p["company"] == "Canopy Circle")
@@ -543,84 +324,7 @@ def test_cli_interview_refusals_exit_1_with_the_reason(cli_api, capsys, argv, re
     assert cli_api.get(f"/api/interviews/{pid}").json() == before
 
 
-# Asked questions: the import, POST /api/interviews/{id}/asked and cli.py interview asked
-
-PIVOT_Q1 = "Your current situation, and what are you looking for in a next role?"
-PIVOT_Q2 = "The biggest shift in how you work or think as an engineer (1.5 min)"
-
-
-def asked(engine, key: str) -> list[tuple]:
-    with Session(engine) as session:
-        return sorted((q.question, q.answer, q.asked_on) for q, p in session.exec(
-            select(AskedQuestion, InterviewProcess).where(AskedQuestion.process_id == InterviewProcess.id,
-                                                          InterviewProcess.key == key)))
-
-
-def test_the_pivot_asked_questions_import_with_answers_and_the_intro_date(engine, tmp_path):
-    result = run_import(engine, job_search(tmp_path))
-    assert result["errors"] == []
-    got = asked(engine, "pivot operations")
-    assert [(q, d) for q, _, d in got] == [(PIVOT_Q2, date(2026, 12, 3)), (PIVOT_Q1, date(2026, 12, 3))]
-    assert got[1][1].startswith("I am working full time at a small studio called Devnito")
-    assert got[1][1].endswith("own my decisions long term.")  # stops at the next heading
-    assert got[0][1].endswith("planning it and checking it.")
-
-
-def test_an_unmatched_asked_questions_file_is_reported(engine, tmp_path):
-    folder = job_search(tmp_path)
-    (folder / "interview/acme-asked-questions.md").write_text("Asked 2026-12-01.\n\n### Why Acme?\n\nBecause.\n")
-    result = run_import(engine, folder)
-    assert [e["file"] for e in result["errors"]] == ["interview/acme-asked-questions.md"]
-    assert len(asked(engine, "pivot operations")) == 2
-
-
-def test_a_re_import_keeps_logged_questions_and_adds_no_duplicates(api):
-    pid = set_process(api.engine, "pivot operations")
-    # PIVOT_Q1 is already imported, so only "Why Pivot?" is logged.
-    api.post(f"/api/interviews/{pid}/asked", json={"text": f"Why Pivot?\n{PIVOT_Q1}", "asked_on": "2026-12-02"})
-    run_import(api.engine, api.folder)
-    run_import(api.engine, api.folder)
-    assert [(q, d) for q, _, d in asked(api.engine, "pivot operations")] == [
-        (PIVOT_Q2, date(2026, 12, 3)), ("Why Pivot?", date(2026, 12, 2)), (PIVOT_Q1, date(2026, 12, 3))]
-
-    # A file that later repeats a logged question doesn't overwrite or duplicate it.
-    sheet = api.folder / "interview/pivot-operations-asked-questions.md"
-    sheet.write_text(sheet.read_text() + "\n### Why Pivot?\n\nFrom the file.\n")
-    run_import(api.engine, api.folder)
-    assert ("Why Pivot?", "", date(2026, 12, 2)) in asked(api.engine, "pivot operations")
-    assert len(asked(api.engine, "pivot operations")) == 3
-
-
-def test_logging_an_imported_question_makes_hired_keep_it(api):
-    pid = set_process(api.engine, "pivot operations")
-    api.post(f"/api/interviews/{pid}/asked", json={"text": PIVOT_Q1, "asked_on": "2026-12-02"})
-    (api.folder / "interview/pivot-operations-asked-questions.md").unlink()
-    run_import(api.engine, api.folder)
-    assert [q for q, _, _ in asked(api.engine, "pivot operations")] == [PIVOT_Q1]  # PIVOT_Q2 left with the file
-
-
-def test_a_second_asked_questions_file_for_a_process_is_reported(engine, tmp_path):
-    folder = job_search(tmp_path)
-    (folder / "interview/pivotoperations-asked-questions.md").write_text("Asked 2026-12-01.\n\n### Why Pivot?\n\nX.\n")
-    result = run_import(engine, folder)
-    assert [e["file"] for e in result["errors"]] == ["interview/pivotoperations-asked-questions.md"]
-    assert len(asked(engine, "pivot operations")) == 2
-
-
-def test_a_removed_row_with_logged_questions_stays_but_imported_ones_dont_keep_it(api):
-    drop_row(api.folder, "Pivot Operations")
-    run_import(api.engine, api.folder)
-    assert "pivot operations" not in rows(api.engine)  # only imported questions
-
-    shutil.copy(FIXTURES / "interview-tracker.md", api.folder / "interview/tracker.md")
-    run_import(api.engine, api.folder)
-    pid = set_process(api.engine, "pivot operations")
-    api.post(f"/api/interviews/{pid}/asked", json={"text": "Why Pivot?", "asked_on": "2026-12-02"})
-    drop_row(api.folder, "Pivot Operations")
-    result = run_import(api.engine, api.folder)
-    assert "pivot operations" in rows(api.engine)
-    assert "Pivot Operations is gone from the tracker but has Hired data, so it stays." in result["notes"]
-
+# Asked questions: POST /api/interviews/{id}/asked and cli.py interview asked
 
 def test_post_asked_saves_each_new_line_once(api):
     pid = set_process(api.engine, "emberly")
@@ -666,7 +370,7 @@ def test_cli_interview_add_creates_a_process_the_page_lists(cli_api, capsys):
     card = next(c for c in cli_api.get("/api/interviews").json()["active"] if c["company"] == "Acme Corp.")
     assert card["role"] == "Backend Developer" and card["closed_reason"] is None
     assert cli_api.get(f"/api/interviews/{card['id']}").json()["application_id"] == app
-    # Keyed as the import keys it: the same company again is the same, open, process.
+    # Keyed on the company: the same company again is the same, open, process.
     code, out = run_cli(capsys, "interview", "add", "acme corp", "--role", "Other")
     assert code == 1 and "Acme Corp. already has an open interview process" in out
     # One application, one process: mail links by application.
@@ -799,7 +503,7 @@ def test_cli_story_set_replaces_by_title_and_adds_a_new_one_last(cli_api, capsys
     assert write_cli(capsys, monkeypatch, "story", "set", "Conflict with a lead", stdin="What happened.")[0] == 0
     after = cli_api.get("/api/interviews/stories").json()
     assert [s["title"] for s in after] == [*(s["title"] for s in before), "Conflict with a lead"]
-    assert after[1]["body"] == "New body."  # stored as the import stores a section
+    assert after[1]["body"] == "New body."  # trimmed, as a section is stored
     assert after[-1]["body"] == "What happened."
     code, out = run_cli(capsys, "story", "list")
     assert code == 0 and out.splitlines()[-1] == f"{len(after)}\tConflict with a lead"
@@ -893,15 +597,6 @@ def test_mail_of_other_kinds_gets_no_process(api):
     assert process_of(api.engine, "m-emberly") is None
 
 
-def test_a_process_deleted_by_import_leaves_its_mail_with_no_process(api):
-    add_mail(api.engine, EMBERLY_INVITE)
-    drop_row(api.folder, "Emberly")
-    run_import(api.engine, api.folder)
-    assert process_of(api.engine, "m-emberly") is None
-    add_mail(api.engine)  # and the next sort agrees
-    assert process_of(api.engine, "m-emberly") is None
-
-
 def test_interview_detail_lists_its_mail_newest_first(api):
     add_mail(api.engine, EMBERLY_INVITE,
              {**EMBERLY_INVITE, "gmail_id": "m-emberly-2", "from_name": "", "subject": "Emberly: your slot",
@@ -912,16 +607,6 @@ def test_interview_detail_lists_its_mail_newest_first(api):
         ("Re: Shehzar and Emberly", "Dorian", "2026-12-15T12:00:00+00:00", "t-emberly"),
     ]
     assert all(set(m) == {"id", "subject", "from", "received", "thread_id"} for m in body["mail"])
-
-
-def test_an_import_links_mail_to_a_process_it_brings_back(api):
-    drop_row(api.folder, "Emberly")
-    run_import(api.engine, api.folder)
-    add_mail(api.engine, EMBERLY_INVITE)
-    assert process_of(api.engine, "m-emberly") is None
-    shutil.copy(FIXTURES / "interview-tracker.md", api.folder / "interview/tracker.md")
-    run_import(api.engine, api.folder)
-    assert process_of(api.engine, "m-emberly") == process_id(api.engine, "emberly")
 
 
 def test_changing_a_mail_kind_by_hand_links_or_unlinks_its_process(api):

@@ -9,7 +9,7 @@ export interface InterviewCard {
   id: number;
   company: string;
   role: string;
-  /** The current stage's label, else the tracker's stage text. */
+  /** The current stage's label, else the stage text. */
   stage: string;
   /** "today", "tomorrow", "in 5 days", "Jan 4", "time pending", "not booked". */
   chip: string;
@@ -26,11 +26,6 @@ export interface InterviewsPage {
   active: InterviewCard[];
   /** Newest first. */
   closed: InterviewCard[];
-  /** ISO, UTC: the last import in this server process. */
-  imported_at: string | null;
-  errors: { file: string; message: string }[];
-  /** Processes with no application, and ones kept though gone from the tracker. */
-  notes: string[];
 }
 
 export interface InterviewDetail extends InterviewCard {

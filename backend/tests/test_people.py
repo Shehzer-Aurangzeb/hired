@@ -237,3 +237,39 @@ def test_people_need_sign_in(monkeypatch):
     with TestClient(app) as client:
         assert client.get("/api/people").status_code == 401
     app.dependency_overrides.clear()
+
+
+# Cutover (feature 16, ticket 06; docs/adr/0008): no tracker import, the migration stays
+
+
+def test_a_finished_interview_prep_or_outreach_run_imports_nothing():
+    import app.main  # noqa: F401  every module's registrations are in
+
+    from app import runs
+
+    assert not {"interview-prep", "outreach"} & set(runs.AFTER_RUN)
+
+
+def test_startup_imports_leftover_tracker_files_no_more_but_still_migrates_the_json(monkeypatch):
+    from app.settings import get_settings
+
+    app, engine = make_client(monkeypatch)
+    monkeypatch.setattr(db, "engine", engine)
+    seed(engine)
+    root = Path(get_settings().job_search_dir)
+    (root / "interview").mkdir(parents=True)
+    (root / "interview/tracker.md").write_text(
+        "| Company | Role | Stage | Next |\n|---|---|---|---|\n| Acme | Dev | Screen DONE | Wait |\n")
+    (root / "outreach").mkdir()
+    (root / "outreach/outreach-log.md").write_text(
+        "Started 2026-11-30.\n\n| # | Company | Person | Channel | Sent |\n|---|---|---|---|---|\n"
+        "| 1 | Acme | Zed Quill | LinkedIn | 2026-11-30 |\n")
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"password": PASSWORD})
+        interviews = client.get("/api/interviews").json()
+        page = client.get("/api/people").json()
+    app.dependency_overrides.clear()
+    auth.reset_gate()
+    assert interviews["active"] == interviews["closed"] == []
+    names = {p["name"] for p in page["due"] + page["waiting"]}
+    assert len(names) == 17 and "Zed Quill" not in names  # the JSON's people, migrated; nobody from the log

@@ -603,10 +603,8 @@ NEXT_LABELS = ("time pending", "not booked")
 
 
 class InterviewProcess(SQLModel, table=True):
-    """Everything with one company from the first interview step on, imported
-    from interview/tracker.md (interviews.py). The tracker owns company, role and
-    the stage and next text; Hired owns stages, current, next_date, next_label
-    and the prep items (docs/adr/0002, "Interview processes")."""
+    """Everything with one company from the first interview step on. Written by
+    the API and cli.py; the tracker import ended at the cutover (docs/adr/0008)."""
 
     __tablename__ = "interview_process"
     __table_args__ = (CheckConstraint(_one_of("next_label", NEXT_LABELS), name="interview_next_label"),)
@@ -620,7 +618,6 @@ class InterviewProcess(SQLModel, table=True):
     next_text: str = ""
     closed_reason: str | None = None  # None while active
     closed_on: date | None = None
-    # Hired-owned: a re-import never writes these.
     stages: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     current: int | None = None  # index into stages
     next_date: date | None = None
@@ -642,7 +639,7 @@ class PrepItem(SQLModel, table=True):
 
 
 class AnswerSheet(SQLModel, table=True):
-    """An interview/<slug>-answers.md file. The file owns it until ticket 06 ends the import; cli.py writes it too."""
+    """A process's answer sheet. cli.py writes it; `file` is the name it was first imported under, or one cli.py gives it."""
 
     __tablename__ = "answer_sheet"
 
@@ -653,7 +650,7 @@ class AnswerSheet(SQLModel, table=True):
 
 
 class AskedQuestion(SQLModel, table=True):
-    """A question asked in a process, imported or logged; one copy per process."""
+    """A question asked in a process; one copy per process."""
 
     __tablename__ = "asked_question"
     __table_args__ = (UniqueConstraint("process_id", "question", name="asked_question_process_question"),)
@@ -663,13 +660,12 @@ class AskedQuestion(SQLModel, table=True):
     question: str
     answer: str = ""
     asked_on: date | None = None
-    # Logged through the API or cli.py (Hired-owned, keeps its process); False for one
-    # imported from interview/*-asked-questions.md, which the file owns.
+    # Logged through the API or cli.py; False for one copied by the old tracker import.
     logged: bool = False
 
 
 class Story(SQLModel, table=True):
-    """One section of interview/story-bank.md. The file owns it until ticket 06 ends the import; cli.py writes it too."""
+    """One story of the story bank. cli.py writes it."""
 
     id: int | None = Field(default=None, primary_key=True)
     key: str = Field(unique=True)
@@ -679,7 +675,7 @@ class Story(SQLModel, table=True):
 
 
 class InterviewPlatform(SQLModel, table=True):
-    """One section of the interview platform files. The files own it until ticket 06 ends the import; cli.py writes it too."""
+    """One interview platform's notes. cli.py writes it."""
 
     __tablename__ = "interview_platform"
 
@@ -697,7 +693,7 @@ STOPPED_REASONS = ("by_hand", "no_reply")
 class Person(SQLModel, table=True):
     """Someone Shehzar reached out to (GLOSSARY.md: Person), with or without an
     application. Progress is dates; the status is derived (people.state), never
-    stored. Every import only fills what is empty (docs/adr/0006)."""
+    stored. The JSON migration and mail only fill what is empty (docs/adr/0006)."""
 
     __table_args__ = (
         CheckConstraint(_one_of("channel", CHANNELS), name="person_channel"),

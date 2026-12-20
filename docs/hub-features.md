@@ -594,10 +594,10 @@ Start with /new-feature and follow AI_WORKFLOW.md. Commit nothing until I say so
 **Out of scope:** voice files, `briefs/` and `master.md` (they stay MD).
 
 **Done when**
-- [ ] `grep` finds no tracker path in the three skills.
-- [ ] A real `/interview-prep` run updates an Interviews detail.
-- [ ] A real `/outreach` draft shows on Outreach and Today.
-- [ ] The files are archived.
+- [x] `grep` finds no tracker path in the three skills.
+- [x] A real `/interview-prep` run updates an Interviews detail.
+- [x] A real `/outreach` draft shows on Outreach and Today.
+- [x] The files are archived.
 
 **Prompt for a new chat**
 ```
@@ -629,11 +629,11 @@ Start with /new-feature and follow AI_WORKFLOW.md. Commit nothing until I say so
 **Senior calls to settle:** the job table's shape and whether it is meant for other work later ("we want to do this moving forward with other stuff as well"); how one-at-a-time is enforced; what Delete it does to an application that already has a CV.
 
 **Done when**
-- [ ] Keep and make CV on a match with no posting shows the job in the run log waiting for the posting; pasting it runs the fit and then the CV, and the application ends with a score and a PDF.
-- [ ] Keep only does the same, stopping after the fit.
-- [ ] Delete it removes the application and the role stays skipped after a re-import.
-- [ ] A failed step can be retried; two Keeps in a row run one after the other.
-- [ ] pytest covers the job steps, Delete it and the queue.
+- [x] Keep and make CV on a match with no posting shows the job in the run log waiting for the posting; pasting it runs the fit and then the CV, and the application ends with a score and a PDF.
+- [x] Keep only does the same, stopping after the fit.
+- [x] Delete it removes the application and the role stays skipped after a re-import.
+- [x] A failed step can be retried; two Keeps in a row run one after the other.
+- [x] pytest covers the job steps, Delete it and the queue.
 
 **Prompt for a new chat**
 ```

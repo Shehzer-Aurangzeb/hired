@@ -6,6 +6,7 @@ one entry in SOURCES. See issues/06-today-queue/prd.md.
 """
 
 import re
+import zlib
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
@@ -318,7 +319,7 @@ CHANNELS = {"email": "Email", "linkedin": "LinkedIn"}  # "other" gets no label
 def outreach(session: Session, day: date) -> list[dict]:
     """One row per due person (people.state): MESSAGE when accepted and the
     longer message is due, FOLLOW-UP otherwise; hot (Now) when overdue, most
-    overdue first."""
+    overdue first. Then SEND for each never-sent person with a drafted message."""
     due = [(p, st) for p in session.exec(select(Person).order_by(Person.id)) if (st := people.state(p, day))["is_due"]]
     rows = []
     for p, st in sorted(due, key=lambda d: -d[1]["overdue"]):
@@ -339,6 +340,26 @@ def outreach(session: Session, day: date) -> list[dict]:
             "group": "now" if hot else "today",
             "hot": hot,
             "since": day,  # the context says how overdue; a stale label would repeat it
+            "action": {"type": "open", "route": "/outreach", "label": "Open"},
+        })
+    # A drafted first note or email (a message with no sent date on a person never sent) waits to be sent.
+    for p in session.exec(select(Person).where(Person.sent_on.is_(None), Person.stopped_on.is_(None),
+                                               Person.replied_on.is_(None)).order_by(Person.id)):
+        draft = next((m for m in p.messages if not m.get("sent_at") and not m.get("from_them")), None)
+        if draft is None:
+            continue
+        what = {"connection_note": "Note", "email": "Email"}.get(draft.get("kind"), "Message")
+        rows.append({
+            # Versioned by the draft (ADR 0001), so a redraft comes back after a dismiss; sending ends the row.
+            "key": f"outreach:{p.id}:send:{zlib.crc32(draft.get('text', '').encode()):08x}",
+            "source": "outreach",
+            "kind": "Send",
+            "title": ", ".join(filter(None, (p.name, p.company))),
+            "context": " · ".join(filter(None, (f"{what} drafted", CHANNELS.get(p.channel, "")))),
+            "minutes": 2,
+            "group": "today",
+            "hot": False,
+            "since": day,
             "action": {"type": "open", "route": "/outreach", "label": "Open"},
         })
     return rows
@@ -457,7 +478,7 @@ def backlog(session: Session, day: date, rows: list[dict]) -> list[dict]:
     ratings = list(session.exec(select(JobMatch.rating)))
     waiting = session.exec(select(func.count()).select_from(Job).where(Job.status == "waiting")).one()
     found = [
-        (len(reach), "Outreach follow-ups", f"{sum(r['hot'] for r in reach)} overdue" if any(r["hot"] for r in reach) else "", "/outreach"),
+        (len(reach), "Outreach to send", f"{sum(r['hot'] for r in reach)} overdue" if any(r["hot"] for r in reach) else "", "/outreach"),
         (len(ratings), "Matches to triage", f"{ratings.count('Strong')} Strong" if "Strong" in ratings else "", "/jobs"),
         (waiting, "Postings to paste", "", "/jobs"),
         (len(picks), "OSS picks", f"{sum(r['group'] == 'today' for r in picks)} for today" if picks else "", "/open-source"),

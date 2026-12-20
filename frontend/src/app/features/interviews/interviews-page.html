@@ -15,15 +15,6 @@
   </header>
 
   @if (page(); as p) {
-    @for (e of p.errors; track e.file) {
-      <p class="text-danger text-[12px]" role="alert">
-        Could not import {{ e.file }}: {{ e.message }}
-      </p>
-    }
-    @for (n of p.notes; track n) {
-      <p class="text-fg-subtle text-[12px]">{{ n }}</p>
-    }
-
     <div class="flex flex-wrap items-start gap-5">
       <div class="flex max-w-full min-w-0 flex-[1_1_300px] flex-col gap-1.5 sm:max-w-[380px]">
         @for (c of p.active; track c.id) {

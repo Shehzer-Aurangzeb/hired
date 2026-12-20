@@ -37,11 +37,6 @@ async def lifespan(_app: FastAPI):
     runs.recover(db.engine)
     work.recover(db.engine)
     if not settings.demo:
-        interviews.import_safely(db.engine)
-        # Before the migration below: the log's real dates land first, and the
-        # migration's guessed ones only fill what is still empty. The JSON's
-        # people get only dates here; the import after the migration adds the rest.
-        people.import_safely(db.engine)
         # Mail stored before sorting existed, or before a rule changed.
         with Session(db.engine) as session:
             mail.sort_safely(session)
@@ -55,9 +50,7 @@ async def lifespan(_app: FastAPI):
         await asyncio.to_thread(demo.seed, db.engine)
     # Expand-migrate-contract: Application.outreach is copied, never changed (docs/adr/0006).
     people.migrate_safely(db.engine)
-    if not settings.demo:
-        people.import_safely(db.engine)
-    # After both: people linked to an application that was already rejected.
+    # After the migration: people linked to an application that was already rejected.
     people.stop_rejected_safely(db.engine)
     stop = threading.Event()
     if gmail.background and not settings.demo:

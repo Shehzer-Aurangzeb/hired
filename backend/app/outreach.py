@@ -108,7 +108,7 @@ def _write(session: SessionDep, p: Person, body: PersonIn) -> dict:
     for f, v in body.model_dump().items():
         setattr(p, f, v)
     p.key = people.name_key(p.name)
-    with people._import_lock:  # as the Sent and Stop routes
+    with people._lock:  # as the Sent and Stop routes
         session.add(p)
         try:
             session.commit()
@@ -159,6 +159,6 @@ def replace_person(person_id: int, body: PersonIn, session: SessionDep) -> dict:
 
 @router.delete("/people/{person_id}", status_code=204)
 def delete_person(person_id: int, session: SessionDep) -> None:
-    with people._import_lock:
+    with people._lock:
         session.delete(_person(session, person_id))
         session.commit()

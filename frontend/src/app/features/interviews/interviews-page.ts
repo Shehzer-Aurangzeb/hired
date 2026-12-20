@@ -101,7 +101,7 @@ export class InterviewsPage {
       this.draft.set(null);
       this.logging.set(null);
     });
-    // An interview-prep run just ended and the server re-imported: reload.
+    // An interview-prep run just ended and may have written through cli.py: reload.
     let was = false;
     effect(() => {
       const now = this.running();

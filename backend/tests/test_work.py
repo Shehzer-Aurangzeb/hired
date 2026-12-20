@@ -8,6 +8,7 @@ import pytest
 from sqlmodel import Session
 
 from app import demo, fit, generate, providers, today, work
+from app import jobs as jobs_module
 from app.providers import Demo
 from app.tables import Job, ProfileSource, now
 from test_generate import _measures
@@ -137,6 +138,9 @@ def test_delete_it_removes_the_application_and_the_role_stays_skipped(api, capsy
     assert api.delete(f"/api/work/jobs/{kept['job_id']}").status_code == 204
     assert jobs(api) == [] and api.get("/api/applications").json() == []
     assert "Helius" not in by_company(api)
+    again = jobs_module.MatchIn(company=helius["company"], role=helius["role"], rating="Good", url=helius["url"])
+    with Session(api.engine) as session, pytest.raises(ValueError, match="skipped role"):
+        jobs_module.add_match(session, again)  # the search finding it again is refused
     assert run_cli(capsys, "check-seen", helius["company"], helius["role"])[1]["reason"].startswith("skipped role")
 
 

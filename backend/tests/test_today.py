@@ -747,7 +747,7 @@ def test_backlog_is_counts_with_their_pages(api):
     labels = {b["label"]: b for b in board(api)["backlog"]}
     assert labels["Matches to triage"] == {"count": 2, "label": "Matches to triage", "note": "1 Strong", "route": "/jobs"}
     assert labels["OSS picks"]["route"] == "/open-source"
-    assert "Outreach follow-ups" not in labels  # none due: no line
+    assert "Outreach to send" not in labels  # none due: no line
 
 
 def test_clear_dismisses_only_old_items(api):
