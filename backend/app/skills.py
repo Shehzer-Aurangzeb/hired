@@ -18,6 +18,7 @@ from sqlmodel import Session, select
 from . import runs
 from .db import SessionDep
 from .runs import RunItem, RunOut, _item, job_search
+from .settings import get_settings
 from .tables import SkillChange, SkillRun, SkillSummary, now
 
 router = APIRouter(prefix="/skills", tags=["skills"])
@@ -27,8 +28,12 @@ DOCUMENTS = ["answer-voice.md", "voice-learnings.md"]
 
 
 def _folders() -> dict[str, bytes]:
-    """Every skill folder holding a SKILL.md, by name, with the file's bytes."""
-    skills = job_search() / ".claude/skills"
+    """Every skill folder holding a SKILL.md, by name, with the file's bytes.
+    The demo lists its invented skills instead; runs stay off (runs.job_search)."""
+    if get_settings().demo:
+        from .demo import SKILLS as skills
+    else:
+        skills = job_search() / ".claude/skills"
     if not skills.is_dir():
         return {}
     return {p.parent.name: p.read_bytes() for p in sorted(skills.glob("*/SKILL.md"))}
@@ -341,6 +346,8 @@ def _backup_folder(name: str):
 
 def _backups(name: str) -> list[dict]:
     """The skill's backups, newest first, each with the UTC time in its name."""
+    if get_settings().demo:  # the invented skills have no backups
+        return []
     out = []
     # Fixed-width stamps: name order is time order.
     for p in sorted(_backup_folder(name).glob("SKILL-*.md"), reverse=True):

@@ -9,13 +9,34 @@ the process, and every launch starts clean. settings.py refuses to start if the
 flag is on and the database URL points at a file.
 """
 
-from datetime import timedelta
+import hashlib
+from datetime import date, timedelta
 from pathlib import Path
 
 from sqlmodel import Session, select
 
+from . import events, interviews, jobs, people, work
+from .jobs import bare, company_key, source
 from .profile_parser import parse_text
-from .tables import SENT, Application, ProfileSource, now
+from .tables import (
+    SENT,
+    Application,
+    AskedQuestion,
+    Event,
+    InterviewProcess,
+    Job,
+    JobMatch,
+    Mail,
+    OssPick,
+    OssPr,
+    OssProject,
+    Person,
+    PrepItem,
+    ProfileSource,
+    SkillSummary,
+    Startup,
+    now,
+)
 
 # Known, and printed on the way up. A demo nobody can sign into is not a demo.
 PASSWORD = "demo"
@@ -120,7 +141,7 @@ HISTORY = [
     ("Brightwater", "UI Engineer, Design Systems", 8, "replied", 8, []),
     ("Ostara Labs", "Full-Stack Engineer", 6, "applied", 11, ["Go", "Kafka"]),
     ("Pinecrest", "Mobile Engineer", 3, "skipped", 12, ["React Native", "Swift"]),
-    ("Meridian Bank", "Front-End Developer", 7, "rejected", 16, ["Angular"]),
+    ("Kestrel Bank", "Front-End Developer", 7, "rejected", 16, ["Angular"]),
     ("Larkspur", "Senior Front-End Engineer", 8, "applied", 19, []),
     ("Tessellate", "Platform Engineer", 2, "skipped", 21, ["Kubernetes", "Terraform"]),
     ("Northgate", "Product Engineer", 7, "saved", 1, ["Rails"]),
@@ -247,6 +268,181 @@ DEMO_OUTREACH = [
 ]
 
 
+# Jobs: what a /job-search round left to triage. Strong first on the page.
+MATCHES = [
+    {"company": "Globex", "role": "Senior Front-End Engineer, Billing", "rating": "Strong",
+     "url": "https://jobs.ashbyhq.com/globex/a1b2", "where": "Remote, Canada", "pay": "CAD 140,000-165,000",
+     "posted": "2 days ago",
+     "why_fits": "Data-dense billing tables in React and TypeScript, the Ledgerline work almost line for line.",
+     "watch_out": "Wants some Node on the backend.",
+     "how_to_apply": "Ashby form, with a short note on the table work.",
+     "details": "Series C · about 300 people · React, TypeScript, GraphQL"},
+    {"company": "Initech", "role": "Front-End Engineer, Design Systems", "rating": "Strong",
+     "url": "https://boards.greenhouse.io/initech/jobs/4410", "where": "Toronto, hybrid", "pay": "CAD 125,000-145,000",
+     "posted": "today",
+     "why_fits": "Owns the component library; the Northwind Storybook work is the same job.",
+     "how_to_apply": "Greenhouse form, then a message to the design-systems lead.",
+     "details": "Public · design system team of 6 · React, Storybook"},
+    {"company": "Umbrella Health", "role": "UI Engineer", "rating": "Good",
+     "url": "https://umbrella.example/careers/ui-engineer", "where": "Remote, North America",
+     "posted": "4 days ago",
+     "why_fits": "Accessibility-first patient portal; the WCAG 2.2 work fits.",
+     "watch_out": "HIPAA experience preferred.",
+     "details": "Series B · about 150 people · React, TypeScript"},
+    {"company": "Hooli", "role": "Full-Stack Engineer, Payments", "rating": "Stretch",
+     "url": "https://jobs.lever.co/hooli/77c1", "where": "Vancouver, on-site", "pay": "CAD 150,000-180,000",
+     "posted": "1 week ago",
+     "why_fits": "Payments front end matches; the backend half is Go.",
+     "watch_out": "Go and Kafka are required, not nice-to-have.",
+     "details": "Late stage · about 900 people · React, Go, Kafka"},
+]
+
+# Mail that keeps Today's Now group and In motion honest. Invented senders.
+MAIL = [
+    {"gmail_id": "demo-m1", "thread_id": "demo-t1", "company": "Copperline", "kind": "interview", "needs_reply": True,
+     "from_name": "Sam Ortega", "from_address": "sam@copperline.example", "hours": 3,
+     "subject": "Next step: technical interview with the dashboard team",
+     "snippet": "Thanks for the call on Monday. Could you share two or three times next week for a 60-minute technical interview?"},
+    {"gmail_id": "demo-m2", "thread_id": "demo-t2", "company": "Brightwater", "kind": "recruiter", "needs_reply": False,
+     "from_name": "Jo Park", "from_address": "jo@brightwater.example", "hours": 30,
+     "subject": "Re: UI Engineer, Design Systems",
+     "snippet": "The team liked your Storybook write-up. I'll come back to you by Friday with next steps."},
+]
+
+
+def _hub(session: Session, apps: dict[str, Application]) -> None:
+    """Matches, mail and two run-log jobs, so Today, Jobs and the run log are
+    filled. The worker only claims queued jobs, and startup recovery runs before
+    the seed, so the running job stays on its CV step and the waiting one keeps
+    asking for its posting."""
+    for m in MATCHES:
+        session.add(JobMatch(**m | {"url": bare(m["url"]), "source": source(m["url"]), "found": date.today()}))
+    for mail in MAIL:
+        fields = {k: v for k, v in mail.items() if k not in ("company", "hours")}
+        session.add(Mail(**fields, to="you@example.com", received=now() - timedelta(hours=mail["hours"]),
+                         sorted_by="rule", application_id=apps[mail["company"]].id))
+    # A kept match whose posting is being turned into a CV right now.
+    session.add(Job(kind="keep", application_id=apps["Northgate"].id, steps=work.KEEP_AND_CV, at=2,
+                    status="running", created_at=now() - timedelta(minutes=4),
+                    started_at=now() - timedelta(minutes=3)))
+    # And one kept with no posting text, through the real Keep: the run log asks for it.
+    url = "https://vandelay.example/jobs/fe"
+    waiting = JobMatch(company="Vandelay Industries", role="Front-End Engineer", rating="Good",
+                       url=bare(url), source=source(url), found=date.today(), why_fits="React dashboards for a logistics team.")
+    session.add(waiting)
+    session.commit()
+    jobs.keep(session, waiting.id, make_cv=True)
+
+
+# The invented skills the Skills page lists in demo mode (skills.py). Runs stay off.
+SKILLS = Path(__file__).parent / "demo_skills"
+
+SUMMARIES = {
+    "job-search": ("Searches the boards for new postings, rates each against the profile and saves the matches to Jobs.",
+                   ["master.md", "boards"], ["Jobs matches"]),
+    "startup-scout": ("Finds small funded startups worth a direct note and adds them to Startups.",
+                      ["master.md"], ["Startups"]),
+    "oss-pick": ("Picks a few open issues in projects you use, sized to an evening, for Open source.",
+                 ["Open source projects"], ["Open source picks"]),
+    "hackathons": ("Looks for hackathons and meetups that fit, and adds them to Events.",
+                   ["master.md"], ["Events"]),
+    "outreach": ("Drafts a short note to the people behind an application, with one fact from the CV.",
+                 ["master.md", "the application"], ["Outreach people"]),
+}
+
+
+def _pages(session: Session, apps: dict[str, Application]) -> None:
+    """A little on every other page of the side menu, so no screen is empty.
+    Dates are relative to today, so upcoming things stay upcoming."""
+    # These rows set the nav badge counts, which landing/src/pages/index.astro types by hand: update both.
+    today = date.today()
+
+    def day(n: int) -> date:
+        return today + timedelta(days=n)
+
+    # Interviews: one booked soon, one waiting on a time, one closed.
+    copper = InterviewProcess(key=interviews.key("Copperline"), company="Copperline", role="Front-End Engineer",
+                              stages=["Recruiter screen", "Technical interview", "Team chat", "Offer call"], current=1,
+                              next_date=day(2), application_id=apps["Copperline"].id)
+    bright = InterviewProcess(key=interviews.key("Brightwater"), company="Brightwater",
+                              role="UI Engineer, Design Systems", stages=["Recruiter screen", "Design systems deep dive", "Final"],
+                              current=0, next_label="time pending", application_id=apps["Brightwater"].id)
+    session.add_all([copper, bright, InterviewProcess(
+        key=interviews.key("Kestrel Bank"), company="Kestrel Bank", role="Front-End Developer",
+        stages=["Recruiter screen", "Take-home"], current=1, closed_reason="Rejected after the take-home",
+        closed_on=day(-5), application_id=apps["Kestrel Bank"].id)])
+    session.flush()
+    for n, (text, done) in enumerate([("Reread the ledger table write-up", True),
+                                      ("Two questions about their dashboard's data fetching", False),
+                                      ("Practise a virtualised list from scratch", False)]):
+        session.add(PrepItem(process_id=copper.id, text=text, done=done, position=n))
+    session.add(AskedQuestion(process_id=copper.id, asked_on=day(-3), question="Why leave a payments team now?",
+                              answer="I want to own a product's front end, not a client's."))
+
+    # Events: two meetups and a hackathon ahead, and one volunteering lead.
+    def event(kind, name, start, end=None, **fields):
+        span = f"{start:%b} {start.day}" + (f" – {end:%b} {end.day}" if end else "") + f", {(end or start).year}"
+        return Event(kind=kind, key=events.key(name), name=name, dates=span, start=start, end=end or start, **fields)
+
+    session.add_all([
+        event("meetup", "Front-End Night Toronto", day(6), where="Toronto, in person", fit=7, status="suggested",
+              link="https://frontendnight.example",
+              details="- **What it is:** lightning talks on design systems."),
+        event("hackathon", "Accessible Web Hackathon", day(20), day(21), where="Online", fit=8, status="watching",
+              decision="joined", link="https://a11yhack.example",
+              details="- **What it is:** 36 hours to fix accessibility in an open-source app.\n"
+                      "- **Why it fits:** the WCAG 2.2 work on the invoice editor."),
+        event("meetup", "Design Systems Coffee", day(34), where="Toronto, in person", fit=6, status="suggested",
+              link="https://dscoffee.example"),
+        Event(kind="volunteering", key=events.key("Open Pantry"), name="Open Pantry", status="acted",
+              note="Open Pantry, volunteer front-end developer (remote, a few hours a month). Fix the donation form."),
+    ])
+
+    # Open source: a pick for today, one more, a PR waiting on review, one merged.
+    repo = "tablekit-demo/tablekit"
+    gh = f"https://github.com/{repo}"
+    session.add_all([
+        OssPick(url=f"{gh}/issues/412", repo=repo, number=412, title="Focus jumps to the top when virtual rows recycle",
+                note="Close to the Ledgerline table bug.", minutes=90, do_today=True, position=0),
+        OssPick(url=f"{gh}/issues/388", repo=repo, number=388, title="Document the keyboard shortcuts",
+                minutes=30, position=1),
+        OssPr(url=f"{gh}/pull/401", repo=repo, number=401, issue=377, title="Announce sort changes to screen readers",
+              opened=day(-9)),
+        OssPr(url=f"{gh}/pull/366", repo=repo, number=366, issue=350, title="Keep the sticky header in sync on resize",
+              opened=day(-30), state="merged", ended=day(-16)),
+        OssProject(repo=repo, status="active", watched=True, notes="A React table library; the maintainers review in a week."),
+    ])
+
+    # Outreach: one overdue, one accepted (due today), one in flight.
+    def person(name, company, title, **dates):
+        return Person(name=name, key=people.name_key(name), company=company, title=title, channel="linkedin",
+                      link=f"https://www.linkedin.com/in/{people.name_key(name).replace(' ', '-')}-demo",
+                      application_id=apps[company].id, **dates)
+
+    session.add_all([
+        person("Priya Raman", "Copperline", "Engineering Manager", sent_on=day(-9)),
+        person("Leo Marsh", "Larkspur", "Head of Front End", sent_on=day(-4), accepted_on=today),
+        person("Ana Silva", "Halcyon Health", "Technical Recruiter", sent_on=day(-2)),
+    ])
+
+    # Startups: what a scout round left.
+    for rank, (name, city, size, what, raised) in enumerate([
+        ("Pied Piper", "Toronto", "12 people", "Compression for video teams' review tools", "Seed, $4M"),
+        ("Massive Dynamic", "Montreal", "25 people", "Scheduling for home-care nurses", "Series A, $11M"),
+        ("Aperture Data", "Remote, Canada", "8 people", "Dashboards for small warehouses", "Pre-seed, $1.5M"),
+    ], 1):
+        session.add(Startup(company_key=company_key(name), name=name, city=city, team_size=size, what=what,
+                            raised=raised, rank=rank, found=day(-1),
+                            fit="Their product is a data-heavy React front end.",
+                            person="The CTO, on LinkedIn"))
+
+    # Skills: their summaries, so the page reads as summarised.
+    for name, (summary, reads, writes) in SUMMARIES.items():
+        raw = (SKILLS / name / "SKILL.md").read_bytes()
+        session.add(SkillSummary(skill=name, hash=hashlib.sha256(raw).hexdigest(),
+                                 summary=summary, reads=reads, writes=writes))
+
+
 def _parsed() -> dict:
     from .fit import parsed
     from .tasks import FitAnswer
@@ -257,7 +453,8 @@ def _parsed() -> dict:
 def seed(engine) -> None:
     """
     Fill an empty database. Three profile versions, so History has a list and a
-    real diff rather than a single row, and nine applications across the stages.
+    real diff rather than a single row, applications across the stages, and the
+    hub's matches, mail and run-log jobs.
     """
     with Session(engine) as session:
         if session.exec(select(ProfileSource)).first():
@@ -271,6 +468,7 @@ def seed(engine) -> None:
 
         session.commit()
         profile = parse_text(text)
+        apps = {}
 
         for company, role, score, status, days, gaps in HISTORY:
             when = now() - timedelta(days=days)
@@ -293,10 +491,14 @@ def seed(engine) -> None:
             if company == "Vantage Point":
                 row.info, row.outreach = DEMO_INFO, DEMO_OUTREACH
             session.add(row)
+            apps[company] = row
             # SENT is already "the application went out, whatever route it
             # took". Hand-listing the statuses missed rejected, and you cannot
             # be rejected from something you never sent.
             if status in SENT:
                 session.commit()
                 _attach_cv(session, row, profile)
+        session.commit()
+        _hub(session, apps)
+        _pages(session, apps)
         session.commit()
