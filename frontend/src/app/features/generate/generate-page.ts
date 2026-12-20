@@ -9,20 +9,24 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of, switchMap, tap, finalize, catchError, debounceTime, map } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 import { GenerateService } from '../../core/generate.service';
 import { Coverage, computeCoverage } from '../../core/coverage';
-import { verdict, verdictClass, statusClass } from '../../core/pipeline';
+import { statusClass, scoreTone } from '../../core/pipeline';
 import { ago } from '../../core/dates';
 import { ApplicationsService } from '../../core/applications.service';
-import { CvSection, GeneratedCv } from '../../core/models';
+import { Application, CvSection, GeneratedCv } from '../../core/models';
 import { ProfileService } from '../../core/profile.service';
 import { ProviderService, describe } from '../../core/provider.service';
 import { ToastService } from '../../core/toast.service';
+import { FitAdvice } from '../../shared/fit-advice';
 import { Icon } from '../../shared/icon';
 import { BulletSelector } from './bullet-selector';
+
+/** First line of jd_text when a kept match had no posting text (jobs.py FACTS_HEAD). */
+const FACTS_HEAD = 'From a /job-search match; no posting text yet.';
 
 /** Rough one-page budget in characters; the server makes the real call. */
 const PAGE_BUDGET = 3000;
@@ -30,7 +34,7 @@ const PAGE_BUDGET = 3000;
 @Component({
   selector: 'app-generate-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, BulletSelector, Icon, RouterLink],
+  imports: [ReactiveFormsModule, BulletSelector, FitAdvice, Icon, RouterLink],
   templateUrl: './generate-page.html',
 })
 export class GeneratePage {
@@ -43,9 +47,43 @@ export class GeneratePage {
 
   readonly providers = inject(ProviderService);
 
+  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
+
+  /** The kept application this New CV saves onto (?application=<id>, from Jobs), else null. */
+  readonly kept = this.gen.kept;
+
   constructor() {
     // Which engine will answer, for the chip beside the posting.
     this.providers.refresh();
+    const id = Number(this.query.get('application'));
+    // Back on the same kept application: keep the draft, no second paid fit check.
+    if (id && this.kept()?.id !== id) {
+      this.applications.get(id, true).subscribe({
+        next: (row) => this.openKept(row),
+        // Said out loud, and back to a plain New CV, so a save never lands on a missing row.
+        error: () => {
+          this.toast.error('That application is gone. This is a new posting.');
+          this.router.navigate(['/generate'], { replaceUrl: true });
+        },
+      });
+    }
+  }
+
+  /** Earlier applications at this employer, minus the kept one being worked on. */
+  readonly seen = computed(() => (this.gen.fit()?.seen ?? []).filter((p) => p.id !== this.kept()?.id));
+
+  /** Prefills the posting and URL, then checks the fit. A match with no posting
+   *  text keeps an empty box, so only the posting gets pasted. */
+  private openKept(row: Application): void {
+    this.gen.clear();
+    this.kept.set(row);
+    this.editing.set(false);
+    if (row.jd_text.startsWith(FACTS_HEAD)) {
+      this.form.reset();
+      return;
+    }
+    this.form.setValue({ jd_text: row.jd_text });
+    this.checkFit();
   }
 
   readonly editing = signal(false);
@@ -239,6 +277,7 @@ export class GeneratePage {
     this.save('skipped').subscribe({
       next: (row) => {
         this.toast.ok(`Skipped ${row.company}. No CV was made for it.`);
+        this.kept.set(null);
         this.reset();
       },
       error: () => {},
@@ -266,6 +305,7 @@ export class GeneratePage {
       )
       .subscribe({
         next: (row) => {
+          this.kept.set(null);
           this.reset();
           this.router.navigate(['/applications', row.id]);
         },
@@ -299,7 +339,8 @@ export class GeneratePage {
 
   // Remembered across postings, since you usually work one job board at a time.
   readonly source = signal(localStorage.getItem('hired.last-source') ?? 'LinkedIn');
-  readonly url = signal('');
+  /** Prefilled from ?url=, as Make CV on a Today match row opens it. */
+  readonly url = signal(this.query.get('url') ?? '');
 
   setSource(value: string): void {
     this.source.set(value);
@@ -310,28 +351,32 @@ export class GeneratePage {
     }
   }
 
+  /** A kept application gets the fit check PATCHed onto it; otherwise a new row. */
   private save(status: 'saved' | 'skipped') {
     const fit = this.gen.fit();
+    const kept = this.kept();
     this.gen.saving.set(true);
-    return this.applications
-      .create({
-        company: fit?.parsed_jd.company || 'Unknown',
-        role: fit?.parsed_jd.role || 'Unknown',
-        source: this.source(),
-        url: this.url().trim() || null,
-        jd_text: this.gen.jdText(),
-        jd_parsed: fit?.parsed_jd,
-        fit_score: fit?.fit.score ?? 0,
-        fit_reasoning: fit?.fit.reasoning ?? '',
-        gaps: fit?.fit.gaps ?? [],
-        // Saved beside the score, so a number can be read against what
-        // produced it rather than guessed at months later.
-        fit_json: fit?.answer ?? {},
-        fit_provider: fit?.provider ?? '',
-        fit_model: fit?.model ?? '',
-        status,
-      })
-      .pipe(finalize(() => this.gen.saving.set(false)));
+    const row = {
+      company: fit?.parsed_jd.company || kept?.company || 'Unknown',
+      role: fit?.parsed_jd.role || kept?.role || 'Unknown',
+      jd_text: this.gen.jdText(),
+      jd_parsed: fit?.parsed_jd,
+      fit_score: fit?.fit.score ?? 0,
+      fit_reasoning: fit?.fit.reasoning ?? '',
+      gaps: fit?.fit.gaps ?? [],
+      // Saved beside the score, so a number can be read against what
+      // produced it rather than guessed at months later.
+      fit_json: fit?.answer ?? {},
+      fit_provider: fit?.provider ?? '',
+      fit_model: fit?.model ?? '',
+    };
+    // A kept application further down the pipeline keeps its status.
+    const saved = kept
+      ? this.applications
+          .patch(kept.id, kept.status === 'saved' ? { ...row, status } : row)
+          .pipe(tap((updated) => this.kept.set(updated)))
+      : this.applications.create({ ...row, status, source: this.source(), url: this.url().trim() || null });
+    return saved.pipe(finalize(() => this.gen.saving.set(false)));
   }
 
   readonly hasVariants = computed(() => (this.profile.value()?.titles.length ?? 0) > 1);
@@ -406,6 +451,7 @@ export class GeneratePage {
     this.applications.patch(id, { status: 'applied' }).subscribe({
       next: () => {
         this.applied.set(true);
+        this.kept.set(null);
         this.toast.ok('Marked as applied.');
         this.router.navigate(['/applications', id]);
       },
@@ -413,6 +459,14 @@ export class GeneratePage {
     });
   }
 
+  /** Discard ends the kept flow too: the kept application stays as it was, and
+   *  the next posting saves as a new one. */
+  discard(): void {
+    this.kept.set(null);
+    this.reset();
+  }
+
+  /** Clear: the kept target stays (see GenerateService.kept). */
   reset(): void {
     this.gen.clear();
     this.form.reset();
@@ -421,14 +475,8 @@ export class GeneratePage {
     this.applied.set(false);
   }
 
-  readonly verdict = verdict;
   readonly statusClass = statusClass;
   readonly ago = ago;
-  readonly verdictClass = verdictClass;
 
-  scoreTone(score: number): string {
-    if (score >= 8) return 'text-accent';
-    if (score >= 6) return 'text-warn';
-    return 'text-danger';
-  }
+  readonly scoreTone = scoreTone;
 }

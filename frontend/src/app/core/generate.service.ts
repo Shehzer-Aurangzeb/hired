@@ -5,6 +5,7 @@ import { Observable, finalize, tap } from 'rxjs';
 import { API } from './api';
 import { ToastService } from './toast.service';
 import {
+  Application,
   ExportResponse,
   FitResponse,
   GenerateRequest,
@@ -22,6 +23,11 @@ export class GenerateService {
   readonly result = signal<GenerateResponse | null>(null);
   readonly applicationId = signal<number | null>(null);
   readonly jdText = signal('');
+  /** The kept application (from Jobs) this draft saves onto, else null. Survives
+   *  leaving the page and Clear, so a save never makes a second row; dropped
+   *  when its flow ends (Skip this one, Save without a CV, Mark applied), on
+   *  Discard, or when another ?application= replaces it. */
+  readonly kept = signal<Application | null>(null);
 
   readonly checking = signal(false);
   readonly generating = signal(false);

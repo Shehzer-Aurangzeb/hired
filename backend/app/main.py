@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,16 +17,16 @@ from pydantic import BaseModel, Field
 import difflib
 from datetime import timedelta
 
-from sqlmodel import select
+from sqlmodel import Session, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import applications, artifacts, auth, fit, generate, outreach, providers, tasks
+from . import applications, artifacts, auth, db, events, fit, generate, gmail, interviews, jobs, mail, oss, outreach, people, providers, runs, skills, startups, tasks, today, work
 from .db import SessionDep, init_db
 from .models import Profile, ValidationResult
 from .profile_parser import ProfileError, parse_text, replace_bullet_text, validate_text
 from .profile_template import claude_prompt, template
 from .settings import get_settings
-from .tables import VERSION_DAYS, VERSIONS_KEPT, ProfileSource, current_profile, now, stamp
+from .tables import VERSION_DAYS, VERSIONS_KEPT, JobMatch, ProfileSource, current_profile, now, stamp
 
 settings = get_settings()
 
@@ -33,16 +34,33 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    if settings.demo:
+    runs.recover(db.engine)
+    work.recover(db.engine)
+    if not settings.demo:
+        # Mail stored before sorting existed, or before a rule changed.
+        with Session(db.engine) as session:
+            mail.sort_safely(session)
+    else:
         import asyncio
 
         from . import demo
-        from .db import engine
 
         # In a thread: seeding prints real PDFs, and Playwright's sync API
         # refuses to run inside the event loop this lifespan is running on.
-        await asyncio.to_thread(demo.seed, engine)
+        await asyncio.to_thread(demo.seed, db.engine)
+    # Expand-migrate-contract: Application.outreach is copied, never changed (docs/adr/0006).
+    people.migrate_safely(db.engine)
+    # After the migration: people linked to an application that was already rejected.
+    people.stop_rejected_safely(db.engine)
+    stop = threading.Event()
+    if gmail.background and not settings.demo:
+        threading.Thread(target=gmail.every, args=(stop, db.engine), name="gmail-sync", daemon=True).start()
+    if work.background:
+        threading.Thread(target=work.every, args=(stop, db.engine), name="job-worker", daemon=True).start()
     yield
+    stop.set()
+    work.wake()
+    runs.cancel_all(db.engine)
 
 
 # No /docs or /openapi.json: they would expose the API map without auth.
@@ -80,6 +98,38 @@ def health() -> dict[str, str]:
 
 # Auth on the router so new routes cannot forget it.
 api = APIRouter(prefix="/api", dependencies=[Depends(auth.require_session)])
+
+
+class Badge(BaseModel):
+    count: int = Field(ge=0)
+    # Needs action now: the badge turns orange. See GLOSSARY.md.
+    hot: bool = False
+
+
+@api.get("/nav/counts")
+def nav_counts(session: SessionDep) -> dict[str, Badge]:
+    """Menu badges by page key (core/pages.ts). Each page feature adds its own key here."""
+    body = today.queue(session, today.local_day())
+    header = body["header"]
+    # PRs needing a ping are Today's open ping rows, so Done and Dismiss clear them here too.
+    open_rows = [r for g in body["groups"] for r in g["rows"] if not r["done"]]
+    pings = sum(r["source"] == "prs" for r in open_rows)
+    decide = [r for r in open_rows if r["source"] == "events"]
+    prep = [r for r in open_rows if r["source"] == "interviews"]
+    reach = [r for r in open_rows if r["source"] == "outreach"]
+    board = body["board"]
+    # Today's badge counts what waits on him: replies, plus hot company and PR news.
+    urgent = len(board["messages"]) + sum(i["tone"] == "hot" for k in ("motion", "oss") for i in board[k])
+    return {"today": Badge(count=urgent, hot=urgent > 0),
+            # Never hot (Theme A).
+            "oss": Badge(count=len(oss.open_picks(session)) + pings),
+            "events": Badge(count=len(decide), hot=any(r["hot"] for r in decide)),
+            "interviews": Badge(count=len(prep), hot=any(r["hot"] for r in prep)),
+            "outreach": Badge(count=len(reach), hot=any(r["hot"] for r in reach)),
+            # Never hot: matches to triage can wait.
+            "jobs": Badge(count=session.exec(select(func.count()).select_from(JobMatch)).one()),
+            # Never hot: open startups can wait.
+            "startups": Badge(count=startups.open_count(session))}
 
 
 @api.get("/profile/template")
@@ -396,12 +446,24 @@ def restore_version(version: int, body: RestoreBody, session: SessionDep):
 
 api.include_router(applications.router)
 api.include_router(artifacts.router)
+api.include_router(events.router)
+api.include_router(interviews.router)
+api.include_router(jobs.router)
+api.include_router(startups.router)
+api.include_router(oss.router)
 api.include_router(outreach.router)
+api.include_router(people.router)
 api.include_router(providers.router)
 api.include_router(fit.router)
 api.include_router(generate.router)
+api.include_router(runs.router)
+api.include_router(skills.router)
+api.include_router(work.router)
+api.include_router(today.router)
 
 app.include_router(auth.router)
+app.include_router(gmail.router)
+app.include_router(mail.router)
 app.include_router(api)
 
 
@@ -413,6 +475,9 @@ if BUNDLE.is_dir():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> FileResponse:
+        # An unknown API path (/api/skills/..%2Fx) is a 404, never the page.
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "Not Found")
         # Unknown paths fall back to index.html so deep links work.
         candidate = (BUNDLE / path).resolve()
         # Must stay inside the bundle, or /../../.env becomes readable.

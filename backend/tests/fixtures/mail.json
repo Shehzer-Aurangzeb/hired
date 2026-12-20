@@ -1,0 +1,415 @@
+{
+  "_about": "Anonymised from real mail by a local scrub script: names, addresses, companies, phone numbers, links and ids are fake; sender patterns, ATS domains, subject phrasing and layout are real. The two LinkedIn notifications are hand-written. The GitHub notifications are hand-written.",
+  "me": "you@example.com",
+  "applications": [
+    {
+      "id": 1,
+      "company": "Globex",
+      "url": "https://globex.example/careers/123",
+      "status": "applied"
+    },
+    {
+      "id": 2,
+      "company": "Initech",
+      "url": "https://jobs.ashbyhq.com/initech/abc123",
+      "status": "applied"
+    },
+    {
+      "id": 3,
+      "company": "Hooli",
+      "url": "https://boards.greenhouse.io/hooli/jobs/12345",
+      "status": "applied"
+    },
+    {
+      "id": 4,
+      "company": "Hooli, Inc.",
+      "url": null,
+      "status": "saved"
+    }
+  ],
+  "mail": [
+    {
+      "path": "LinkedIn job alert",
+      "kind": "other",
+      "rule": "linkedin_other",
+      "application": null,
+      "mail": {
+        "gmail_id": "m0022",
+        "thread_id": "t0022",
+        "from_name": "LinkedIn",
+        "from_address": "jobs-noreply@linkedin.com",
+        "to": "you@example.com",
+        "subject": "Sam, apply now to ‘Full Stack Engineer, Early Career at Acme’",
+        "snippet": "Apply to your saved jobs. ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ",
+        "body": "Your saved job at Acme is still available.\r\n\r\n      \r\nFull Stack Engineer, Early Career\r\nAcme\r\nToronto, Ontario, Canada\r\nView job: https://www.linkedin.com/comm/jobs/view/abc123\r\n\r\n---------------------------------------------------------\r\n  \r\n      \r\nApply now\r\n\r\n      https://www.linkedin.com/comm/jobs/view/abc123\r\n      \r\n\r\n\r\n    \r\n\r\n\r\nYour o",
+        "received": "2026-12-15T18:14:04",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "ATS rejection that also thanks for applying",
+      "kind": "rejection",
+      "rule": "rejection",
+      "application": "Initech",
+      "mail": {
+        "gmail_id": "m0120",
+        "thread_id": "t0120",
+        "from_name": "Initech Hiring Team",
+        "from_address": "no-reply@ashbyhq.com",
+        "to": "you@example.com",
+        "subject": "Initech Application Update",
+        "snippet": "Hello Sam, Thank you for applying for the Full-Stack, Frontend Leaning, SWE role at Initech. After carefully reviewing your background against the specific needs of this role, we've decided to",
+        "body": "Hello Sam, \n\nThank you for applying for the Full-Stack, Frontend Leaning, SWE role at Initech. After carefully reviewing your background against the specific needs of this role, we’ve decided to move forward with other candidates whose experience more closely aligns with what we’re currently building. We’re fortunate to attract a high volume of exceptional talent, making these decisions deeply competitive.\n\nWe’ll keep your profile on our radar and would love for you to apply again as new opportunities open up that match your expertise. We appreciate your interest in Initech!\n\nAll the best, \n\nInitech https://example.com/link\n\n[https://app.ashbyhq.com/api/abc123/abc123/abc123/abc123/abc123%abc123%20A.jpg]\n\nThis email was sent via Ashby. Report this email: https://www.ashbyhq.com/abc123/abc123",
+        "received": "2026-12-10T14:37:18",
+        "labels": [
+          "IMPORTANT",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "ATS rejection whose company matches two applications",
+      "kind": "rejection",
+      "rule": "rejection",
+      "application": null,
+      "mail": {
+        "gmail_id": "m0289",
+        "thread_id": "t0289",
+        "from_name": "Hooli Recruiting",
+        "from_address": "no-reply@ashbyhq.com",
+        "to": "you@example.com",
+        "subject": "Hooli | Application | Full Stack Software Engineer, New Grad - Hooli (Remote)",
+        "snippet": "Hi Sam, Thank you for your interest in joining Hooli. We really appreciate the time and energy you invested in your application for the Full Stack Software Engineer, New Grad - Hooli (Remote)",
+        "body": "Hi Sam,\n\nThank you for your interest in joining Hooli. We really appreciate the time and energy you invested in your application for the Full Stack Software Engineer, New Grad - Hooli (Remote) position.\n\n\nAfter carefully reviewing your experience and alignment with the job requirements, we unfortunately will not be moving forward with your candidacy at this time. Due to the high volume of applications we are not able to provide individual feedback on your application at this early stage of the process.\n\n \nWe very much appreciate your considering Hooli and wish you success in your job search.\n\nAll the best,\nThe Hooli Recruiting Team",
+        "received": "2026-11-30T17:56:32",
+        "labels": [
+          "IMPORTANT",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "Interview invite from an ATS",
+      "kind": "interview",
+      "rule": "interview",
+      "application": "Globex",
+      "mail": {
+        "gmail_id": "m0008",
+        "thread_id": "t0002",
+        "from_name": "Globex Talent Team",
+        "from_address": "recruiting@myworkday.com",
+        "to": "you@example.com",
+        "subject": "Invite to Interview",
+        "snippet": "Dear Sam, Thank you for completing your HireVue! Good news, after reviewing your submission, the hiring team would like to move you forward to the next step in the process, an hour long virtual",
+        "body": "Dear Sam,\n\nThank you for completing your HireVue! Good news, after reviewing your submission, the hiring team would like to move you forward to the next step in the process, an hour long virtual interview with some members of our team. Could you please confirm your availability for early in the new year?\n\nKeep an eye out for a follow-up email providing details of the Google Meet link and if you haven any questions, don’t hesitate to reach out.\n\nGlobex is committed to meeting the needs of those requiring reasonable accommodations/adjustments. If you require accommodation/adjustment at any point throughout the recruitment process do not hesitate to reach out to talent@globex.example.\n\nRegards,\n\nJordan\n\nTalent Coordinator\n\nThis email was intended for you@example.com",
+        "received": "2026-12-16T15:33:24",
+        "labels": [
+          "IMPORTANT",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "Own reply in the interview thread",
+      "kind": null,
+      "rule": "from_me",
+      "application": null,
+      "mail": {
+        "gmail_id": "m0004",
+        "thread_id": "t0002",
+        "from_name": "Sam Jones",
+        "from_address": "you@example.com",
+        "to": "talent@globex.example",
+        "subject": "Re: Invite to Interview",
+        "snippet": "Hi Jordan Sorry for the misunderstanding, I read it wrong. The first week of January works for me any day except Tuesday, and in the second week I am free on Monday and Wednesday. Anytime between 10am",
+        "body": "Hi Jordan\r\n\r\nSorry for the misunderstanding, I read it wrong. The first week of January\r\nworks for me any day except Tuesday, and in the second week I am free on\r\nMonday and Wednesday. Anytime between 10am and 4pm EST works.\r\n\r\nThanks\r\nSam\r\n\r\nOn Wed, Dec 16, 2026 at 3:31 PM Globex Talent <talent@globex.example>\r\nwrote:\r\n\r\n> Hi Sam,\r\n>\r\n> Sorry for the miscommunication but I think you might have read the email\r\n> wrong. We are looking at doing interviews early in the new year. If you\r\n> could please reply with your availability for the first 2 weeks of January\r\n> and I will set something up with the hiring manager.\r\n>\r\n> Kind regards,\r\n> Jordan\r\n> *The Globex Talent Team*\r\n>\r\n>\r\n>\r\n>\r\n> On Wed, Dec 16, 2026 at 3:15 PM Sam Jones <you@example.com>\r\n> wrote:\r\n>\r\n>> Hi Jordan, Thanks for letting me know, glad to hear it. I am available\r\n>> Thursday December 24 and Monday December 28 to Thursday December 31, any of\r\n>> those days works for me. Looking forward to meeting the team.\r\n>>\r\n>> Thanks\r\n>> Sam Jones\r\n>>\r\n>> On Wed, Dec 16, 2026 at 10:33 AM Globex Talent Team <\r\n>> recruiting@myworkday.com> wrote:\r\n>>\r\n>>> Dear Sam,\r\n>>>\r\n>>> Thank you for completing your HireVue! Good news, after reviewing your\r\n>>> submission, the hiring team would like to move you forward to the next step\r\n>>> in the process, an hour long virtual interview with some members of our\r\n>>> team. Could you please confirm your availability for early in the new year?\r\n>>",
+        "received": "2026-12-17T01:51:38",
+        "labels": [
+          "SENT"
+        ]
+      }
+    },
+    {
+      "path": "Interview follow-up from the company's own domain",
+      "kind": "interview",
+      "rule": "interview",
+      "application": "Globex",
+      "mail": {
+        "gmail_id": "m0002",
+        "thread_id": "t0002",
+        "from_name": "Globex Talent",
+        "from_address": "talent@globex.example",
+        "to": "you@example.com",
+        "subject": "Re: Invite to Interview",
+        "snippet": "Hi, Would Thursday January 7th at 2 PM work for you? The interview would be around an hour and a half. Let me know and I will send you an official invite. Kind regards, Jordan The Globex Talent Team O",
+        "body": "Hi,\r\n\r\nWould Thursday January 7th at 2 PM work for you? The interview would be\r\naround an hour and a half. Let me know and I will send you an official\r\ninvite.\r\n\r\nKind regards,\r\nJordan\r\n*The Globex Talent Team*\r\n\r\n\r\n\r\n\r\nOn Wed, Dec 16, 2026 at 8:51 PM Sam Jones <you@example.com>\r\nwrote:\r\n\r\n> Hi Jordan\r\n>\r\n> Sorry for the misunderstanding, I read it wrong. The first week of January\r\n> works for me any day except Tuesday, and in the second week I am free on\r\n> Monday and Wednesday. Anytime between 10am and 4pm EST works.\r\n>\r\n> Thanks\r\n> Sam\r\n>\r\n> On Wed, Dec 16, 2026 at 3:31 PM Globex Talent <talent@globex.example>\r\n> wrote:\r\n>\r\n>> Hi Sam,\r\n>>\r\n>> Sorry for the miscommunication but I think you might have read the email\r\n>> wrong. We are looking at doing interviews early in the new year. If you\r\n>> could please reply with your availability for the first 2 weeks of January\r\n>> and I will set something up with the hiring manager.\r\n>>\r\n>> Kind regards,\r\n>> Jordan\r\n>> *The Globex Talent Team*\r\n>>\r\n>>\r\n>>\r\n>>\r\n>> On Wed, Dec 16, 2026 at 3:15 PM Sam Jones <\r\n>> you@example.com> wrote:\r\n>>\r\n>>> Hi Jordan, Thanks for letting me know, glad to hear it. I am available\r\n>>> Thursday December 24 and Monday December 28 to Thursday December 31, any of\r\n>>> those days works for me. Looking forward to meeting the team.\r\n>>>\r\n>>> Thanks\r\n>>> Sam Jones\r\n>>>\r\n>>> On Wed, Dec 16, 2026 at 10:33 AM Globex Talent Team <\r\n>>> recruiting@myworkday.com>",
+        "received": "2026-12-17T15:12:46",
+        "labels": [
+          "UNREAD",
+          "IMPORTANT",
+          "CATEGORY_PERSONAL",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "Applying confirmation",
+      "kind": "other",
+      "rule": "applied",
+      "application": null,
+      "mail": {
+        "gmail_id": "m0029",
+        "thread_id": "t0029",
+        "from_name": "Vandelay Hiring Team",
+        "from_address": "no-reply@ashbyhq.com",
+        "to": "you@example.com",
+        "subject": "Thanks for applying to Vandelay!",
+        "snippet": "Hi Sam, Thank you for applying for the Software Developer role at Vandelay! We appreciate your interest in joining the team. We will review your application and get back to you if there are next steps",
+        "body": "Hi Sam,\n\nThank you for applying for the Software Developer role at Vandelay! We appreciate your interest in joining the team. We will review your application and get back to you if there are next steps.\n\nAll the best,\n\nVandelay Hiring Team\n\nThis email was sent via Ashby. Report this email: https://www.ashbyhq.com/abc123/abc123",
+        "received": "2026-12-15T01:54:26",
+        "labels": [
+          "UNREAD",
+          "IMPORTANT",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "Recruiter from a person, no application",
+      "kind": null,
+      "rule": "recruiter_person",
+      "application": null,
+      "mail": {
+        "gmail_id": "m0502",
+        "thread_id": "t0502",
+        "from_name": "Talent Alex | Doe",
+        "from_address": "smith@doe.example",
+        "to": "you@example.com",
+        "subject": "Re: hired / Software Engineer AI track",
+        "snippet": "Hi Sam, Awesome, glad to connect. Here is the direct referral link for the Software Engineer track: https://example.com/link",
+        "body": "Hi Sam,\r\n\r\nAwesome, glad to connect. Here is the direct referral link for the Software Engineer track:\r\n\r\nhttps://example.com/link\r\n\r\nThe nice thing about this process is there are zero recruiter screens or multi-round scheduling loops. It is just a self-paced technical assessment (~30-40 mins) followed by an automated AI calibration, and onboarding decisions usually come back within 24-48 hours.\r\n\r\nA couple of quick things that helped people pass smoothly:\r\n- It focuses on practical debugging, state handling, and writing solid test verifiers rather than obscure LeetCode tricks. Write clean, readable code and handle edge cases.\r\n- During the AI technical portion, talk through your thought process out loud as you work. The model scores your reasoning clarity just as much as the final code.\r\n- You can take it whenever you have a quiet window this week - just make sure you're on desktop with a stable connection.\r\n\r\nRooting for you! Drop me a quick note once you finish or if you have any questions along the way.\r\n\r\nBest,\r\nJordan\r\n",
+        "received": "2026-11-19T17:14:11",
+        "labels": [
+          "IMPORTANT",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "Newsletter",
+      "kind": "other",
+      "rule": "other",
+      "application": null,
+      "mail": {
+        "gmail_id": "m0003",
+        "thread_id": "t0003",
+        "from_name": "Alex Cloud",
+        "from_address": "updates@wonka.example",
+        "to": "you@example.com",
+        "subject": "Alex Cloud updates | Gemini 4, Antigravity, and more",
+        "snippet": "A curated deep dive on the latest in Alex Cloud. ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏ ‍͏ ͏",
+        "body": "Alex Cloud  \r\nLogo<https://example.com/link>\r\n\r\nAlex Cloud Newsletter\r\n\r\nTips, updates, and resources to help your organization get the most out of  \r\nAlex Cloud.\r\n\r\nDecember 2026\r\n\r\nBuilder spotlight\r\n\r\nA model selector menu highlights 3.8 Flash, labeled Frontier intelligence  \r\nbuilt for speed, above older Flash options.\r\n\r\nGemini 4 Carbon and Hydrogen team up for planning and fast execution\r\n\r\nWhy pick between deep reasoning and raw speed? Gemini 4  \r\nCarbon<https://example.com/link>  \r\ntackles long-horizon software engineering and cybersecurity, while Gemini 4  \r\nHydrogen<https://example.com/link",
+        "received": "2026-12-17T14:48:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "Receipt",
+      "kind": "other",
+      "rule": "other",
+      "application": null,
+      "mail": {
+        "gmail_id": "m0017",
+        "thread_id": "t0017",
+        "from_name": "Acme",
+        "from_address": "no-reply@acme.example",
+        "to": "you@example.com",
+        "subject": "Acme Order Confirmation",
+        "snippet": "Acme Globex Login Payment confirmation Hello Sam, Welcome to Acme! Your order is confirmed, and you're ready to get started. Review your order details below, then log in to your",
+        "body": "Globex Login\n\nPayment confirmation\n\nHello Sam,\n\nWelcome to Acme!\n\nYour order is confirmed, and you're ready to get started. Review your order details below, then log in to your\nAcme Portal\nto begin setting up your products.\n\nOrder number:\n555-0100\n\nDate:\n15th December 2026\n\nBilling information:Sam Jones\n\nPayment details:\nCredit Card:\nxxxxxxxxxxxx4242\n\nDescription\n\nTerm\n\nExpires\n\nPrice\n\ndomain .COM\nEXAMPLE.COM1 year(s)12/15/2027$12.99\n\nDomain Privacy + Protection\nEXAMPLE.COM1 year(s)12/15/2027$14.95\n\nSubtotal:\n$27.94\n\nICANN Fee:\n$0.20\n\nTax:\n$4.22\n\nTotal:\n$32.36\n\nUsername: you@example.com\n\nPassword: Created when you set up your Globex.\n\nForgot your password ?\n\nGet answers to all of your questions, 24/7\n\nCHAT NOW\n\nAuto Renewal Terms: Introductory prices apply to the first term only. All plans and products will\nautomatically\nrenew unless you cancel prior to being charged. Annual services set to auto-renew will renew\napproximately 15 day(s)\nprior to Expire Date. Monthly and four-week billing services will renew 5 days before Expiry Date.\nThe renewal will befor the same term length and at the regular rates reflected in your Globex. The payment method\nprovided today,\nor that we have on file at the time, will be used for renewals unless you change it or cancel.\nYou may cancel at any time by contacting\nsupport\nor in Globex manager prior to your renewal.\n\nCopyright ©2026 All Rights Reserved. Acme,\n5335 Gate ",
+        "received": "2026-12-15T20:26:58",
+        "labels": [
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "LinkedIn message (hand-written: none in the real mailbox)",
+      "kind": "linkedin_message",
+      "rule": "linkedin_message",
+      "application": null,
+      "linkedin": {
+        "person": "Jordan Rivera",
+        "company": "Globex",
+        "url": "https://www.linkedin.com/messaging/thread/2-abc123/"
+      },
+      "mail": {
+        "gmail_id": "m9001",
+        "thread_id": "t9001",
+        "from_name": "Jordan Rivera via LinkedIn",
+        "from_address": "messages-noreply@linkedin.com",
+        "to": "you@example.com",
+        "subject": "Jordan just messaged you",
+        "snippet": "Hi Sam, thanks for connecting! Are you open to a quick chat about the Frontend role?",
+        "body": "Jordan just messaged you\n\nJordan Rivera\nTalent Partner at Globex\n\nHi Sam, thanks for connecting! Are you open to a quick chat about the Frontend role on our team this week?\n\nReply\nhttps://www.linkedin.com/messaging/thread/2-abc123/\n\nThis email was intended for Sam Jones (Full Stack Developer)\nLearn why we included this.\nYou are receiving LinkedIn notification emails.\nUnsubscribe\n© 2026 LinkedIn Corporation, 1000 West Maude Avenue, Sunnyvale, CA 94085.",
+        "received": "2026-12-17T09:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_SOCIAL",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "LinkedIn accept (hand-written: none in the real mailbox)",
+      "kind": "linkedin_accept",
+      "rule": "linkedin_accept",
+      "application": null,
+      "linkedin": {
+        "person": "Taylor Chen",
+        "company": "Hooli",
+        "url": "https://www.linkedin.com/comm/in/taylor-chen-abc123"
+      },
+      "mail": {
+        "gmail_id": "m9002",
+        "thread_id": "t9002",
+        "from_name": "Taylor Chen via LinkedIn",
+        "from_address": "invitations@linkedin.com",
+        "to": "you@example.com",
+        "subject": "Taylor Chen accepted your invitation",
+        "snippet": "Taylor Chen accepted your invitation. See Taylor's connections, experience, and more.",
+        "body": "Taylor Chen accepted your invitation\n\nTaylor Chen\nEngineering Manager at Hooli\n\nSee Taylor's connections, experience, and more\n\nView profile\nhttps://www.linkedin.com/comm/in/taylor-chen-abc123\n\nThis email was intended for Sam Jones (Full Stack Developer)\nYou are receiving invitation notification emails.\nUnsubscribe\n© 2026 LinkedIn Corporation, 1000 West Maude Avenue, Sunnyvale, CA 94085.",
+        "received": "2026-12-16T18:30:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_SOCIAL",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub PR comment (hand-written)",
+      "kind": "github_comment",
+      "rule": "github_comment",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9101",
+        "thread_id": "t9101",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "Re: [octo-org/sample-repo] fix: keep drafts on reload (PR #42)",
+        "snippet": "jdoe left a comment (octo-org/sample-repo#42)",
+        "body": "jdoe left a comment (octo-org/sample-repo#42)\n\nThanks! Could you add a test for the reload case?\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/pull/42#issuecomment-1001\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/pull/42/c1001@github.com>",
+        "received": "2026-12-16T09:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub PR review (hand-written)",
+      "kind": "github_comment",
+      "rule": "github_comment",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9102",
+        "thread_id": "t9101",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "Re: [octo-org/sample-repo] fix: keep drafts on reload (PR #42)",
+        "snippet": "@jdoe requested changes on this pull request.",
+        "body": "@jdoe requested changes on this pull request.\n\nIn src/drafts.ts:\n> +  save(draft);\nThis runs on every keystroke; debounce it?\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/pull/42#pullrequestreview-2002\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/pull/42/review/2002@github.com>",
+        "received": "2026-12-16T10:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub merge (hand-written)",
+      "kind": "github_merged",
+      "rule": "github_merged",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9103",
+        "thread_id": "t9101",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "Re: [octo-org/sample-repo] fix: keep drafts on reload (PR #42)",
+        "snippet": "Merged #42 into main.",
+        "body": "Merged #42 into main.\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/pull/42#event-3003\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/pull/42/issue_event/3003@github.com>",
+        "received": "2026-12-16T11:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub issue comment (hand-written)",
+      "kind": "github_comment",
+      "rule": "github_comment",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9104",
+        "thread_id": "t9104",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "Re: [octo-org/sample-repo] Menu opens off screen near the bottom (Issue #17)",
+        "snippet": "jdoe left a comment (octo-org/sample-repo#17)",
+        "body": "jdoe left a comment (octo-org/sample-repo#17)\n\nI can reproduce this on Firefox too.\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/issues/17#issuecomment-1004\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/issues/17/1004@github.com>",
+        "received": "2026-12-16T12:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    },
+    {
+      "path": "GitHub CI failure (hand-written)",
+      "kind": "other",
+      "rule": "github_other",
+      "application": null,
+      "mail": {
+        "gmail_id": "m9105",
+        "thread_id": "t9105",
+        "from_name": "jdoe",
+        "from_address": "notifications@github.com",
+        "to": "sample-repo <sample-repo@noreply.github.com>",
+        "subject": "[octo-org/sample-repo] Run failed: CI - main (abc1234)",
+        "snippet": "Run failed: CI - main (abc1234)",
+        "body": "Run failed: CI - main (abc1234)\n\nJob test failed in 2m 10s.\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/octo-org/sample-repo/actions/runs/5005\nYou are receiving this because you authored the thread.\n\nMessage ID: <octo-org/sample-repo/actions/5005@github.com>",
+        "received": "2026-12-16T13:00:00",
+        "labels": [
+          "UNREAD",
+          "CATEGORY_UPDATES",
+          "INBOX"
+        ]
+      }
+    }
+  ]
+}

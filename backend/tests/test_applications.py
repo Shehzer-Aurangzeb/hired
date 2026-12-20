@@ -152,15 +152,14 @@ def test_an_unknown_status_is_refused(client):
 # ---------- what patch may not touch ----------
 
 
-def test_patch_ignores_everything_but_status_and_notes(client):
-    application_id = client.post("/api/applications", json=KEPT).json()["id"]
+def test_patch_ignores_what_the_cv_step_recorded(client):
+    application_id = client.post("/api/applications", json={**KEPT, "summary_text": "As sent."}).json()["id"]
     body = client.patch(
         f"/api/applications/{application_id}",
-        json={"company": "Someone Else", "fit_score": 10, "gaps": [], "notes": "called them"},
+        json={"summary_text": "Rewritten", "selected_bullet_ids": ["x"], "applied_at": "2020-01-01", "notes": "called them"},
     ).json()
-    assert body["company"] == "Air Canada"
-    assert body["fit_score"] == 5
-    assert body["gaps"] == ["Kubernetes", "Terraform"]
+    assert body["summary_text"] == "As sent."
+    assert body["selected_bullet_ids"] == [] and body["applied_at"] is None
     assert body["notes"] == "called them"
 
 
@@ -256,6 +255,11 @@ class TestBundle:
         client.post("/api/auth/logout")
         assert client.get("/api/profile").status_code == 401
 
+    def test_an_unknown_api_path_is_a_json_404_not_the_page(self, client):
+        for path in ("/api/nope", "/api/skills/..%2Fx"):
+            response = client.get(path)
+            assert response.status_code == 404 and "<html" not in response.text
+
     def test_a_path_climbing_out_of_the_bundle_gets_index_html(self, client):
         for attempt in ("../../backend/.env", "../../../etc/passwd", "..%2f..%2f.env"):
             response = client.get(f"/{attempt}")
@@ -281,3 +285,18 @@ def test_a_row_remembers_both_models(client):
     row = client.get(f"/api/applications/{made['id']}").json()
     assert row["fit_model"] == "granite3.3:8b"
     assert row["model"] == ""  # stamped separately, at export
+
+
+def test_patch_saves_a_fit_check_onto_a_kept_application(client):
+    """New CV opened on a kept match saves its fit check here, not as a second row."""
+    application_id = client.post("/api/applications", json={**KEPT, "status": "saved"}).json()["id"]
+    fit = {"company": "Air Canada Vacations", "role": "Frontend Developer", "jd_text": "The real posting...",
+           "jd_parsed": {"required_skills": [{"name": "Angular", "importance": 3}]}, "fit_score": 7,
+           "fit_reasoning": "Angular and Tailwind match.", "gaps": ["Kafka"], "fit_json": {"score": 7},
+           "fit_provider": "claude-code", "fit_model": "opus"}
+    body = client.patch(f"/api/applications/{application_id}", json=fit).json()
+    assert {k: body[k] for k in fit if k != "jd_parsed"} == {k: v for k, v in fit.items() if k != "jd_parsed"}
+    assert body["jd_parsed"]["required_skills"][0]["name"] == "Angular"
+    assert body["status"] == "saved"
+    assert len(client.get("/api/applications").json()) == 1
+    assert client.patch(f"/api/applications/{application_id}", json={"status": "maybe"}).status_code == 422

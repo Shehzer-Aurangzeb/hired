@@ -1,0 +1,160 @@
+<div class="mx-auto flex max-w-[1080px] flex-col gap-5.5 px-4 pt-7 pb-12 sm:px-9">
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div class="flex flex-col gap-1.5">
+      <h1 class="text-[28px] leading-tight font-semibold tracking-tight">Events</h1>
+      @if (page()?.volunteering; as line) {
+        <span class="text-fg-muted text-[13px]">{{ line }}</span>
+      }
+    </div>
+    <app-run-button skill="hackathons" />
+  </header>
+
+  <div role="group" aria-label="Filter" class="bg-surface flex gap-0.5 self-start rounded-[9px] p-[3px]">
+    @for (f of filters; track f.id) {
+      <button
+        type="button"
+        class="h-[30px] cursor-pointer rounded-[7px] px-3 text-[13px] font-medium"
+        [class]="filter() === f.id ? 'bg-raised text-fg ring-line ring-1' : 'text-fg-muted'"
+        [attr.aria-pressed]="filter() === f.id"
+        (click)="filter.set(f.id)"
+      >
+        {{ f.label }}
+      </button>
+    }
+  </div>
+
+  @if (page(); as p) {
+    @if (decideFailed()) {
+      <p class="text-danger text-[12px]" role="alert">Could not save that. Try again.</p>
+    }
+
+    @for (m of months(); track m.name) {
+      <section class="flex flex-col gap-2">
+        <h2 class="text-fg-subtle mx-1 text-[11.5px] font-medium tracking-[0.04em] uppercase tabular-nums">{{ m.name }}</h2>
+        <div class="card overflow-hidden">
+          @for (e of m.events; track e.id) {
+            <div class="border-surface flex flex-wrap items-center gap-4 border-b px-4.5 py-3.5 last:border-b-0">
+              <div class="flex w-[52px] flex-none flex-col items-center">
+                <span class="text-[20px] leading-[1.1] font-semibold">{{ e.day ?? '–' }}</span>
+                <span class="text-fg-subtle text-[10.5px]">{{ e.span === 'deadline' ? 'deadline' : weekday(e) }}</span>
+              </div>
+              <div class="flex min-w-0 flex-[1_1_260px] flex-col gap-[3px]">
+                @if (e.link.startsWith('http')) {
+                  <a class="text-[14.5px] font-medium hover:underline" [href]="e.link" target="_blank" rel="noopener">{{ e.name }}</a>
+                } @else {
+                  <span class="text-[14.5px] font-medium">{{ e.name }}</span>
+                }
+                <span class="text-fg-muted flex flex-wrap items-center gap-x-1.5 text-[12.5px]">
+                  <app-icon name="calendar" [size]="12" />
+                  <span>{{ e.dates }}</span>
+                  @if (duration(e); as d) {
+                    <span class="text-fg-subtle">· {{ d }}</span>
+                  }
+                  @if (e.where) {
+                    <span class="text-fg-subtle">· {{ e.where }}</span>
+                  }
+                </span>
+                @if (about(e, 'What it is'); as line) {
+                  <span class="text-[13px] leading-snug first-letter:uppercase" [class.line-clamp-2]="!open().has(e.id)">{{ line }}</span>
+                }
+                @if (e.note) {
+                  <span class="chip border-warn/50 bg-warn-soft text-warn mt-0.5 self-start !whitespace-normal font-medium">
+                    <app-icon name="alert" [size]="11" />
+                    {{ e.note }}
+                  </span>
+                }
+              </div>
+              <div class="flex flex-none items-center gap-2" [attr.aria-label]="'Fit ' + (e.fit ?? 'unknown') + ' of 10'" role="img">
+                <div class="flex gap-0.5" aria-hidden="true">
+                  @for (i of bars; track i) {
+                    <span class="h-3.5 w-1 rounded-[1px]" [class]="bar(e, i)"></span>
+                  }
+                </div>
+                <span class="w-[22px] text-[12px] tabular-nums" aria-hidden="true">{{ e.fit ?? '–' }}</span>
+              </div>
+              <span class="flex w-24 flex-none justify-end"><span class="rounded-[5px] px-2 py-[3px] text-[11px] tabular-nums" [class]="chip(e.status)">{{ e.status }}</span></span>
+              <div class="flex flex-none gap-1.5">
+                @if (e.decision === 'joined') {
+                  <button type="button" class="btn btn-outline !min-h-[30px] !py-1" [attr.aria-label]="'Clear join: ' + e.name" (click)="decide(e, 'clear')">Clear</button>
+                } @else {
+                  <button type="button" class="btn btn-outline !min-h-[30px] !py-1" [attr.aria-label]="'Join ' + e.name" (click)="decide(e, 'join')">Join</button>
+                }
+                <button type="button" class="btn btn-outline text-fg-subtle !min-h-[30px] !py-1" [attr.aria-label]="'Skip ' + e.name" (click)="decide(e, 'skip')">Skip</button>
+                @if (hasDetails(e)) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost !min-h-[30px] !px-2 !py-1"
+                    [attr.aria-expanded]="open().has(e.id)"
+                    [attr.aria-controls]="'about-' + e.id"
+                    [attr.aria-label]="(open().has(e.id) ? 'Hide details: ' : 'Show details: ') + e.name"
+                    (click)="toggle(e.id)"
+                  >
+                    {{ open().has(e.id) ? 'Less' : 'Details' }}
+                    <app-icon name="chevron-right" [size]="12" [class]="open().has(e.id) ? '-rotate-90' : 'rotate-90'" />
+                  </button>
+                }
+              </div>
+              @if (open().has(e.id)) {
+                <!-- The posting card's layout: coloured fact tiles, then the longer notes side by side. -->
+                <div [id]="'about-' + e.id" class="border-line basis-full overflow-hidden rounded-[10px] border">
+                  <div class="bg-line grid gap-px sm:grid-cols-3">
+                    <div class="bg-info-soft/70 px-3.5 py-3">
+                      <p class="stat-label text-info font-semibold">When</p>
+                      <p class="mt-1 text-[13px] leading-snug first-letter:uppercase">{{ e.dates }}</p>
+                      @if (duration(e); as d) {
+                        <p class="text-fg-muted text-[12px]">{{ d }}</p>
+                      }
+                    </div>
+                    <div class="bg-warn-soft/70 px-3.5 py-3">
+                      <p class="stat-label text-warn font-semibold">Who can enter</p>
+                      <p class="mt-1 text-[13px] leading-snug first-letter:uppercase">{{ about(e, 'Who can enter') || 'Not checked yet' }}</p>
+                    </div>
+                    <div class="bg-ok-soft/70 px-3.5 py-3">
+                      <p class="stat-label text-ok font-semibold">Fit {{ e.fit ?? '–' }} / 10</p>
+                      <p class="mt-1 text-[13px] leading-snug first-letter:uppercase">{{ about(e, 'Fit') || 'No fit breakdown yet.' }}</p>
+                    </div>
+                  </div>
+                  @if (about(e, 'What to expect') || about(e, "How it's judged")) {
+                    <div class="border-line grid border-t md:grid-cols-2 md:divide-x md:divide-line">
+                      <div class="px-3.5 py-3">
+                        <p class="stat-label text-fg-muted mb-1 font-semibold">What to expect</p>
+                        <p class="text-[13px] leading-relaxed first-letter:uppercase">{{ about(e, 'What to expect') || 'Not in the notes.' }}</p>
+                      </div>
+                      <div class="px-3.5 py-3">
+                        <p class="stat-label text-fg-muted mb-1 font-semibold">How it's judged</p>
+                        <p class="text-[13px] leading-relaxed first-letter:uppercase">{{ about(e, "How it's judged") || 'Not in the notes.' }}</p>
+                      </div>
+                    </div>
+                  }
+                  @if (others(e).length) {
+                    <dl class="border-line bg-surface/40 flex flex-col gap-1.5 border-t px-3.5 py-2.5 text-[12.5px]">
+                      @for (a of others(e); track $index) {
+                        <div class="flex min-w-0 gap-1.5">
+                          <dt class="text-info shrink-0 font-medium">{{ a.label || 'Note' }}:</dt>
+                          <dd class="min-w-0 first-letter:uppercase">{{ a.text }}</dd>
+                        </div>
+                      }
+                    </dl>
+                  }
+                  @if (e.log) {
+                    <div class="border-line border-t px-3.5 py-3">
+                      <p class="stat-label text-fg-muted mb-1 font-semibold">Log</p>
+                      <div
+                        class="text-fg-muted text-[13px] leading-relaxed break-words [&_a]:underline [&_code]:font-mono [&_code]:text-[12px] [&_h3]:text-fg [&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-[13px] [&_h3]:font-semibold [&_h3:first-child]:mt-0 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1.5 [&_pre]:bg-surface [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:p-2.5 [&_strong]:text-fg [&_ul]:list-disc [&_ul]:pl-5"
+                        [innerHTML]="md(e.log)"
+                      ></div>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </section>
+    } @empty {
+      <p class="text-fg-subtle text-[13px]">No upcoming events. Run <code class="font-mono text-[12.5px]">/hackathons</code> for suggestions.</p>
+    }
+  } @else if (failed()) {
+    <p class="text-danger text-[13px]" role="alert">Could not load Events. <button type="button" class="underline" (click)="load()">Try again</button></p>
+  }
+</div>

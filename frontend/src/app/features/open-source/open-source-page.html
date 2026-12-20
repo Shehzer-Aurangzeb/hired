@@ -1,0 +1,217 @@
+<div class="mx-auto flex max-w-6xl flex-col gap-5.5 px-4 pt-6 pb-12 sm:px-9">
+  @if (page(); as p) {
+    <header class="flex flex-wrap items-end justify-between gap-4">
+      <div class="flex flex-col gap-1.5">
+        <h1 class="text-[28px] leading-tight font-semibold tracking-tight">Open source</h1>
+        <span class="text-fg-muted text-[13px] tabular-nums">{{ summary(p) }}</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <!-- Saves nothing: the skills (through cli.py) and the page own pick and PR state; Drop stays a click. -->
+        <button
+          type="button"
+          class="btn btn-outline"
+          title="Asks GitHub whether each pick is still free to take (open, unassigned, no one else's PR) and where each waiting PR stands (review, merged, closed). Shows the result here; changes nothing."
+          aria-describedby="github-check-help"
+          [disabled]="checking()"
+          (click)="checkGithub()"
+        >
+          <app-icon name="github" [size]="14" />
+          {{ checking() ? 'Checking GitHub…' : 'Check pick and PR status' }}
+        </button>
+        <button type="button" class="btn btn-outline" [attr.aria-controls]="showProjects() ? 'oss-projects' : null" [attr.aria-expanded]="showProjects()" (click)="showProjects.set(!showProjects())">
+          Projects
+        </button>
+        <app-run-button skill="oss-picks" />
+      </div>
+    </header>
+
+    @if (showProjects()) {
+      <!-- Read-only: the skills write projects through cli.py oss-project. -->
+      <section id="oss-projects" class="card overflow-hidden" aria-label="Projects">
+        <p class="text-fg-subtle border-line border-b px-4 py-2.5 text-[11.5px]">
+          Repos looked at as places to contribute. /oss-picks scans the watched ones (<span class="bg-ok inline-block size-1.5 rounded-full align-middle" aria-hidden="true"></span><span class="sr-only">green dot</span>).
+        </p>
+        @for (project of p.projects; track project.repo) {
+          <details class="group border-line border-b last:border-b-0">
+            <summary class="hover:bg-surface flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-4 py-2 [&::-webkit-details-marker]:hidden">
+              <app-icon name="chevron-right" [size]="12" class="text-fg-subtle shrink-0 transition-transform group-open:rotate-90" />
+              <span class="min-w-0 flex-1 truncate font-mono text-[12.5px]">{{ project.repo }}</span>
+              <span class="chip shrink-0 capitalize">{{ project.status }}</span>
+              <span
+                class="size-2 shrink-0 rounded-full"
+                [class]="project.watched ? 'bg-ok' : 'ring-line-strong ring-1 ring-inset'"
+                [attr.aria-label]="project.watched ? 'Watched' : 'Not watched'"
+                [title]="project.watched ? 'Watched by /oss-picks' : 'Not watched'"
+                role="img"
+              ></span>
+            </summary>
+            <div class="flex flex-col gap-2 px-4 pt-1 pb-3.5 pl-[42px]">
+              <a class="text-fg-muted w-fit text-[12px] hover:underline" [href]="'https://github.com/' + project.repo" target="_blank" rel="noopener">github.com/{{ project.repo }}</a>
+              @if (project.notes) {
+                <div
+                  class="text-fg-muted max-w-[720px] text-[13px] leading-relaxed break-words [&_a]:underline [&_code]:font-mono [&_code]:text-[12px] [&_h3]:text-fg [&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-[13px] [&_h3]:font-semibold [&_h3:first-child]:mt-0 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1.5 [&_pre]:bg-surface [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:p-2.5 [&_strong]:text-fg [&_ul]:list-disc [&_ul]:pl-5"
+                  [innerHTML]="md(project.notes)"
+                ></div>
+              } @else {
+                <p class="text-fg-subtle text-[13px]">No notes yet.</p>
+              }
+            </div>
+          </details>
+        } @empty {
+          <p class="text-fg-subtle px-4 py-3 text-[13px]">No projects yet.</p>
+        }
+      </section>
+    }
+
+    <p id="github-check-help" class="text-fg-subtle -mt-3 text-[12px]">
+      @if (checkedAt(); as at) {
+        Checked on GitHub at {{ at }}. Labels show whether each pick is still free and where each PR stands; nothing is saved.
+      } @else {
+        "Check pick and PR status" asks GitHub whether each pick is still free to take and where each of your PRs stands. Nothing is saved.
+      }
+    </p>
+    @if (checkFailed(); as message) {
+      <p class="text-danger text-[12px]" role="alert">{{ message }}</p>
+    }
+
+    @if (p.next; as n) {
+      <article class="bg-raised ring-line shadow-card rounded-panel flex flex-wrap items-end gap-6 px-5 py-5 ring-1 sm:px-6.5">
+        <div class="flex min-w-0 flex-[1_1_420px] flex-col gap-2.5">
+          <!-- Muted, not orange: nothing on this page is hot. -->
+          <span class="text-fg-subtle text-[11px] font-medium tracking-wide uppercase tabular-nums">
+            Start next · {{ name(n) }} #{{ n.number }} · {{ estimate(n.minutes) }}
+          </span>
+          <h2 class="text-[21px] leading-snug font-semibold tracking-tight">
+            <a class="hover:text-fg-muted" [href]="n.url" target="_blank" rel="noopener">{{ n.title || n.repo + ' #' + n.number }}</a>
+          </h2>
+          @if (n.note) {
+            <p class="text-fg-muted max-w-[640px] text-[14px] leading-relaxed">{{ n.note }}</p>
+          }
+          @if (pickStatus(n); as st) {
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+                  <span class="shrink-0 rounded-[5px] px-[7px] py-0.5 text-[11.5px] font-medium" [class]="tone(st)">{{ st.label }}</span>
+                  @if (st.detail) {
+                    <span class="text-fg-muted">{{ st.detail }}</span>
+                  }
+                </p>
+              }
+        </div>
+        <div class="flex min-w-0 gap-2">
+          <!-- The page's one primary button. -->
+          <app-run-button skill="oss-contribute" [primary]="true" [start]="starter(n)" [title]="'/oss-contribute ' + n.url" />
+          <button type="button" class="btn btn-outline" (click)="drop(n)">Drop</button>
+        </div>
+      </article>
+    } @else {
+      <article class="bg-raised ring-line shadow-card rounded-panel flex flex-col gap-1.5 px-5 py-5 ring-1 sm:px-6.5">
+        <h2 class="text-[15px] font-semibold">No open picks</h2>
+        <p class="text-fg-muted text-[13.5px]">
+          Run <code class="font-mono text-[12.5px]">/oss-picks</code> for fresh issues. Picks you start or drop stay that way.
+        </p>
+      </article>
+    }
+
+    <div class="flex flex-wrap items-start gap-5">
+      <section class="flex min-w-0 flex-[2_1_380px] flex-col gap-2">
+        <h2 class="mx-1 text-[13px] font-semibold">Other picks</h2>
+        <div class="card overflow-hidden">
+          @for (pick of p.picks; track pick.id) {
+            <!-- Text on its own full width; Start and Drop below it, so long titles never squeeze. -->
+            <div class="border-line flex flex-col gap-1.5 border-b px-4 py-3 last:border-b-0">
+              <a class="flex flex-col gap-0.5 hover:underline" [href]="pick.url" target="_blank" rel="noopener">
+                <span class="text-[14px] leading-snug font-medium">{{ pick.title || pick.repo + ' #' + pick.number }}</span>
+                <span class="text-fg-subtle text-[11.5px] tabular-nums">{{ pick.repo }} #{{ pick.number }} · {{ estimate(pick.minutes) }}</span>
+              </a>
+              @if (pick.note) {
+                <p class="text-fg-muted text-[12.5px] leading-snug">{{ pick.note }}</p>
+              }
+              @if (pickStatus(pick); as st) {
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+                  <span class="shrink-0 rounded-[5px] px-[7px] py-0.5 text-[11.5px] font-medium" [class]="tone(st)">{{ st.label }}</span>
+                  @if (st.detail) {
+                    <span class="text-fg-muted">{{ st.detail }}</span>
+                  }
+                </p>
+              }
+              <div class="flex gap-2 pt-0.5">
+                <app-run-button
+                  class="[&_button]:!min-h-[28px] [&_button]:!px-2.5 [&_button]:!py-1 [&_code]:hidden"
+                  skill="oss-contribute"
+                  label="Start"
+                  [start]="starter(pick)"
+                  [title]="'/oss-contribute ' + pick.url"
+                />
+                <button
+                  type="button"
+                  class="btn btn-outline text-fg-subtle !min-h-[28px] !px-2.5 !py-1"
+                  [attr.aria-label]="'Drop ' + pick.repo + ' #' + pick.number"
+                  (click)="drop(pick)"
+                >
+                  Drop
+                </button>
+              </div>
+            </div>
+          } @empty {
+            <p class="text-fg-subtle px-4 py-3 text-[13px]">No other picks.</p>
+          }
+        </div>
+      </section>
+
+      <section class="flex min-w-0 flex-[1_1_300px] flex-col gap-2">
+        <h2 class="mx-1 text-[13px] font-semibold">Waiting on review</h2>
+        <div class="card overflow-hidden">
+          @for (pr of p.waiting; track pr.id) {
+            <a class="border-line hover:bg-surface flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-3 last:border-b-0" [href]="pr.url" target="_blank" rel="noopener">
+              <span class="min-w-0 flex-1 truncate text-[14px]">
+                <b class="font-semibold">{{ name(pr) }}</b>&ngsp;<span class="text-fg-muted font-mono text-[12.5px]">#{{ pr.number }}</span>
+              </span>
+              <!-- Orange only when hot: over 21 days with no human review. -->
+              <span
+                class="shrink-0 rounded-[5px] border px-[7px] py-0.5 text-[11.5px] tabular-nums"
+                [class]="pr.flagged ? 'bg-accent-soft text-accent-fg border-transparent' : 'border-line bg-surface text-fg-muted'"
+              >
+                {{ pr.age === null ? 'open' : pr.age + 'd' }}
+                @if (pr.flagged) {
+                  <span class="sr-only">, needs a ping</span>
+                }
+              </span>
+              @if (prStatus(pr); as st) {
+                <span class="flex basis-full flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+                  <span class="shrink-0 rounded-[5px] px-[7px] py-0.5 text-[11.5px] font-medium" [class]="tone(st)">{{ st.label }}</span>
+                  @if (st.detail) {
+                    <span class="text-fg-muted">{{ st.detail }}</span>
+                  }
+                </span>
+              }
+            </a>
+          } @empty {
+            <p class="text-fg-subtle px-4 py-3 text-[13px]">No PRs waiting.</p>
+          }
+        </div>
+        @if (anyFlagged(p)) {
+          <p class="text-fg-muted mx-1 text-[12px]">Over 3 weeks with no human review: consider a polite ping.</p>
+        }
+      </section>
+
+      <section class="flex min-w-0 flex-[1_1_260px] flex-col gap-2">
+        <h2 class="mx-1 text-[13px] font-semibold">Shipped</h2>
+        <div class="card flex flex-col gap-3.5 px-4 py-3.5">
+          @for (pr of p.shipped; track pr.id) {
+            <a class="flex flex-col gap-0.5 hover:underline" [href]="pr.url" target="_blank" rel="noopener">
+              <span class="font-mono text-[11px] tracking-wide uppercase" [class]="pr.state === 'merged' ? 'text-ok' : 'text-fg-subtle'">
+                {{ pr.state }} {{ monthDay(pr.ended) }} · {{ name(pr) }} #{{ pr.number }}
+              </span>
+              @if (pr.title) {
+                <span class="text-[13.5px] leading-snug">{{ pr.title }}</span>
+              }
+            </a>
+          } @empty {
+            <p class="text-fg-subtle text-[13px]">Nothing merged yet.</p>
+          }
+        </div>
+      </section>
+    </div>
+  } @else if (failed()) {
+    <p class="text-danger text-[13px]" role="alert">Could not load Open source. <button type="button" class="underline" (click)="load()">Try again</button></p>
+  }
+</div>

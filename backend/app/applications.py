@@ -4,11 +4,12 @@ import re
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
-from sqlmodel import select
+from sqlmodel import Session, select
 
+from . import fit, mail, people, today
 from .db import SessionDep
 from .models import ParsedJd
-from .outreach import Contact, Info
+from .outreach import Info
 from .tables import SENT, STATUSES, Application, now, stamp
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -41,7 +42,6 @@ class ApplicationIn(BaseModel):
     status: str = "saved"
     notes: str | None = None
     info: Info = Info()
-    outreach: list[Contact] = []
 
 
 class ApplicationOut(BaseModel):
@@ -81,14 +81,13 @@ class ApplicationOut(BaseModel):
     applied_at: str | None
     created_at: str
     notes: str | None
-    # The posting's facts by section, and the people messaged about it.
+    # The posting's facts by section. Its people come from /applications/{id}/people.
     info: dict = {}
-    outreach: list[dict] = []
 
     @classmethod
     def of(cls, row: Application) -> "ApplicationOut":
         return cls(
-            **row.model_dump(exclude={"pdf", "applied_at", "created_at"}),
+            **row.model_dump(exclude={"pdf", "applied_at", "created_at", "outreach"}),
             has_pdf=row.pdf is not None,
             applied_at=stamp(row.applied_at),
             created_at=stamp(row.created_at) or "",
@@ -96,16 +95,44 @@ class ApplicationOut(BaseModel):
 
 
 class ApplicationPatch(BaseModel):
-    """Only status, notes and the posting info are editable; the rest records what was sent."""
+    """Status, notes, the posting info and the fit check are editable (New CV
+    saves its fit check onto a kept application); the rest records what was sent."""
 
     status: str | None = None
     notes: str | None = None
     info: Info | None = None
 
+    company: str | None = None
+    role: str | None = None
+    jd_text: str | None = None
+    jd_parsed: ParsedJd | None = None
+    fit_score: int | None = None
+    fit_reasoning: str | None = None
+    gaps: list[str] | None = None
+    fit_json: dict | None = None
+    fit_provider: str | None = None
+    fit_model: str | None = None
+
+
+FIT_FIELDS = ("company", "role", "jd_text", "jd_parsed", "fit_score", "fit_reasoning", "gaps",
+              "fit_json", "fit_provider", "fit_model")
+
 
 def _check_status(status: str) -> None:
     if status not in STATUSES:
         raise HTTPException(422, f"Unknown status '{status}'. One of: {', '.join(STATUSES)}.")
+
+
+def set_status(session: Session, row: Application, status: str) -> None:
+    """The status change, for the PATCH route and cli.py. Not committed; check the status first."""
+    row.status = status
+    # Stamped once, so re-entering the pipeline keeps the real date.
+    if status in SENT and row.applied_at is None:
+        row.applied_at = now()
+    if status == "rejected":
+        session.add(row)
+        session.flush()
+        people.stop_rejected(session, today.local_day())
 
 
 def _get(session: SessionDep, application_id: int) -> Application:
@@ -124,9 +151,9 @@ def list_applications(session: SessionDep) -> list[ApplicationOut]:
 @router.post("", status_code=201)
 def create_application(body: ApplicationIn, session: SessionDep) -> ApplicationOut:
     _check_status(body.status)
-    row = Application(**body.model_dump(exclude={"info", "outreach"}))
+    row = Application(**body.model_dump(exclude={"info"}))
     row.info = body.info.model_dump()
-    row.outreach = [c.model_dump() for c in body.outreach]
+    fit.pay_from_fit(row)
     if body.status in SENT:
         row.applied_at = now()
     session.add(row)
@@ -149,10 +176,7 @@ def patch_application(
 
     if "status" in changed and body.status is not None:
         _check_status(body.status)
-        row.status = body.status
-        # Stamped once, so re-entering the pipeline keeps the real date.
-        if body.status in SENT and row.applied_at is None:
-            row.applied_at = now()
+        set_status(session, row, body.status)
 
     if "notes" in changed:
         # fields_set, not a None check, so an explicit null clears the notes.
@@ -160,6 +184,12 @@ def patch_application(
 
     if "info" in changed and body.info is not None:
         row.info = body.info.model_dump()
+
+    # None means "not sent": these columns are never cleared.
+    for field, value in body.model_dump(include=set(FIT_FIELDS), exclude_none=True).items():
+        setattr(row, field, value)
+    if body.fit_json is not None:
+        fit.pay_from_fit(row)
 
     session.add(row)
     session.commit()

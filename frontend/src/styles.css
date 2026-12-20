@@ -1,59 +1,143 @@
 @import "tailwindcss";
 
-/* Light theme only. Colour pairs meet WCAG AA. */
+/* Theme A, light. Olive-gray surfaces, one orange accent, status colour only
+   for real statuses. Text pairs meet WCAG AA. */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 
-  /* Warm paper, pulled back from yellow so colour has somewhere to land. The
-     old surfaces sat at 40% saturation, which meant every accent had to fight
-     the page instead of standing on it. */
-  --color-bg: #f2ece0;
-  --color-surface: #e9e2d2;
-  --color-raised: #fcfaf5;
+  --color-bg: #f8faf8;
+  --color-surface: #f1f3f0;
+  --color-raised: #ffffff;
 
-  --color-line: #dcd3bf;
-  --color-line-strong: #9c8c68;
+  --color-line: #e3e6e2;
+  --color-line-strong: #c7cbc6;
 
-  --color-fg: #14110c;
-  --color-fg-muted: #57503f;
-  --color-fg-subtle: #665d4b;
+  --color-fg: #1d211c;
+  --color-fg-muted: #4b504a;
+  --color-fg-subtle: #60655f;
 
-  --color-ink: #1a1712;
-  --color-ink-fg: #faf7f0;
+  --color-ink: #1d211c;
+  --color-ink-fg: #ffffff;
 
-  /* Every pair below clears 4.5:1 on its own soft tint and on the page, checked
-     rather than eyeballed. The tints carry real saturation: the old ones sat
-     within 1.03 luminance of the background, so a chip read as beige. */
-  --color-accent: #076b3c;
-  --color-accent-soft: #b9e8cd;
+  /* The one accent: "act here". accent for dots, bars and badges, accent-fg
+     for text. Orange never fills a button. */
+  --color-accent: #f76b15;
+  --color-accent-fg: #bb4700; /* brief: #c44a00, darkened to clear 4.5:1 on accent-soft */
+  --color-accent-soft: #ffefd6;
+  --color-on-accent: #1d211c; /* text on an accent fill: dark in both themes for AA */
 
-  /* Applied and sent, which is most of the list. It was grey, so the status
-     people see most often was the one carrying no signal at all. */
-  --color-info: #1b58ad;
-  --color-info-soft: #c4dcfa;
+  /* Primary button: an olive moss gradient, the same family as the grays.
+     White text clears 4.5:1 on every stop. */
+  --color-primary-from: #66763a;
+  --color-primary-to: #475425;
+  --color-primary-from-hover: #58672f;
+  --color-primary-to-hover: #3c481f;
+  --color-primary-glow: #475425; /* the coloured shadow under it */
 
-  --color-warn: #8f5102;
-  --color-warn-soft: #fbe2b0;
+  --color-ok: #2a7e3b;
+  --color-ok-soft: #e9f6e9;
 
-  --color-danger: #b52314;
-  --color-danger-soft: #fbd2cc;
+  --color-info: #0c6ec4; /* brief: #0d74ce, darkened for AA on info-soft */
+  --color-info-soft: #e6f4fe;
 
-  /* Offer. Rare enough to deserve a hue nothing else uses. */
-  --color-royal: #5b35ab;
-  --color-royal-soft: #ddd0fb;
+  --color-warn: #a25f00; /* brief: #ab6400, darkened for AA on warn-soft and bg */
+  --color-warn-soft: #fff7c2;
 
-  --color-claude: #9c4526;
-  --color-claude-hover: #87381d;
+  --color-danger: #ce2c31;
+  --color-danger-soft: #feebec;
 
-  --radius-card: 0.5rem;
+  /* Claude-run tints follow the accent until the pages are redesigned. */
+  --color-claude: var(--color-accent-fg);
+
+  --radius-md: 0.5rem; /* controls */
+  --radius-card: 0.75rem; /* cards and lists */
+  --radius-panel: 0.875rem; /* detail panels */
+
+  --shadow-card: 0 1px 2px rgba(29, 33, 28, 0.04);
+  --shadow-control: 0 1px 2px rgb(29 33 28 / 0.05);
+}
+
+/* Dark is a forced html.dark, or System (no class) on a dark Mac. Written once,
+   the variant emits both selectors. index.html's inline script sets the class
+   before first paint; core/theme.service.ts changes it later. Only tokens flip:
+   the variant matches <html> itself, so dark: utilities on descendants won't.
+   Production turns off critical-CSS inlining (angular.json), which would load
+   this sheet after first paint and flash light. */
+@custom-variant dark {
+  &:where(.dark) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not(.light)) {
+      @slot;
+    }
+  }
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    font-optical-sizing: auto;
     color-scheme: light;
+
+    /* Theme A, dark. bg, raised, line, fg, fg-muted, line-strong and accent are
+       from the brief; the rest are Radix dark steps (olive, green, blue, amber,
+       red, orange). This sits in the base layer, so it beats @theme's :root. */
+    @variant dark {
+      color-scheme: dark;
+
+      --color-bg: #111210;
+      --color-surface: #222320;
+      --color-raised: #1d1e1c;
+
+      --color-line: #2a2c28;
+      --color-line-strong: #4a4d47;
+
+      --color-fg: #eceeec;
+      --color-fg-muted: #afb5ad;
+      --color-fg-subtle: #8b9289; /* Radix olive 10 #767d74 is under 4.5:1 here */
+
+      --color-ink: #eceeec;
+      --color-ink-fg: #111210;
+
+      --color-accent: #f76b15;
+      --color-accent-fg: #ffa057;
+      --color-accent-soft: #331e0b;
+      --color-on-accent: #111210;
+
+      /* White text still clears 4.5:1; the glow is lighter so it shows on near-black. */
+      --color-primary-from: #66763a;
+      --color-primary-to: #4e5c29;
+      --color-primary-from-hover: #66763a; /* lighter fails AA with white */
+      --color-primary-to-hover: #5b6a30; /* hover flattens the gradient upward */
+      --color-primary-glow: #8fa35a;
+
+      --color-ok: #3dd68c;
+      --color-ok-soft: #132d21;
+
+      --color-info: #70b8ff;
+      --color-info-soft: #0d2847;
+
+      --color-warn: #ffca16;
+      --color-warn-soft: #302008;
+
+      --color-danger: #ff9592;
+      --color-danger-soft: #3b1219;
+
+      /* The ring carries the edge; shadows don't read on near-black. */
+      --shadow-card: none;
+      --shadow-control: none;
+
+      /* Same chevron as .select, stroked with dark fg-muted. */
+      --select-chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' \
+        viewBox='0 0 16 16' fill='none' stroke='%23afb5ad' stroke-width='1.6' \
+        stroke-linecap='round' stroke-linejoin='round'><path d='M4 6.5 8 10.5 12 6.5'/></svg>");
+
+      /* GitHub's near-black mark would vanish; .brand-github reads this. */
+      --brand-github: var(--color-fg);
+    }
   }
 
   /* The shell owns the viewport and <main> takes what is left, so a page can
@@ -104,17 +188,37 @@
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2
            text-[13px] font-medium whitespace-nowrap
-           transition-colors duration-150 cursor-pointer select-none
-           disabled:cursor-not-allowed disabled:opacity-50;
+           transition-[background-color,border-color,box-shadow,transform,background-position]
+           duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer select-none
+           active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100
+           disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
     min-height: 36px;
   }
 
-  .btn-primary {
-    @apply bg-ink text-ink-fg border-ink hover:bg-fg-muted hover:border-fg-muted;
-  }
-
+  .btn-primary,
   .btn-claude {
-    @apply bg-claude border-claude text-white hover:bg-claude-hover hover:border-claude-hover;
+    @apply border-transparent text-white;
+    background-image: linear-gradient(135deg, var(--color-primary-from), var(--color-primary-to));
+    /* Glass top edge, a hairline inner ring, and a soft coloured glow under it. */
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      inset 0 0 0 1px rgb(255 255 255 / 0.06),
+      0 1px 2px color-mix(in srgb, var(--color-primary-glow) 25%, transparent),
+      0 4px 14px -4px color-mix(in srgb, var(--color-primary-glow) 50%, transparent);
+  }
+  .btn-primary:hover:not(:disabled),
+  .btn-claude:hover:not(:disabled) {
+    background-image: linear-gradient(135deg, var(--color-primary-from-hover), var(--color-primary-to-hover));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      inset 0 0 0 1px rgb(255 255 255 / 0.06),
+      0 2px 4px color-mix(in srgb, var(--color-primary-glow) 25%, transparent),
+      0 8px 22px -6px color-mix(in srgb, var(--color-primary-glow) 55%, transparent);
+    transform: translateY(-1px);
+  }
+  .btn-primary:active:not(:disabled),
+  .btn-claude:active:not(:disabled) {
+    transform: scale(0.97);
   }
 
   .btn-ghost {
@@ -122,11 +226,12 @@
   }
 
   .btn-outline {
-    @apply bg-raised text-fg border-line-strong hover:bg-surface;
+    @apply bg-raised text-fg border-line hover:bg-surface hover:border-line-strong;
+    box-shadow: var(--shadow-control);
   }
 
   .card {
-    @apply rounded-card border border-line bg-raised;
+    @apply rounded-card border border-line bg-raised shadow-card;
   }
 
   .field {
@@ -142,9 +247,11 @@
     @apply w-full cursor-pointer appearance-none rounded-md border border-line-strong
            bg-raised bg-no-repeat py-2 pr-8 pl-3 text-[13px] text-fg transition-colors
            duration-150 hover:border-fg-subtle focus:border-ink focus:outline-none;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' \
-      viewBox='0 0 16 16' fill='none' stroke='%2357503f' stroke-width='1.6' \
-      stroke-linecap='round' stroke-linejoin='round'><path d='M4 6.5 8 10.5 12 6.5'/></svg>");
+    /* Stroke is --color-fg-muted; a data URI cannot read var(), so dark mode
+       swaps the whole image through --select-chevron. */
+    background-image: var(--select-chevron, url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' \
+      viewBox='0 0 16 16' fill='none' stroke='%234b504a' stroke-width='1.6' \
+      stroke-linecap='round' stroke-linejoin='round'><path d='M4 6.5 8 10.5 12 6.5'/></svg>"));
     background-position: right 0.55rem center;
     background-size: 14px 14px;
   }
@@ -174,13 +281,13 @@
   }
 
   .panel {
-    @apply border-line-strong/45 rounded-card border;
+    @apply border-line-strong/45 rounded-panel border;
   }
 
   .brand-gmail { --brand: #c5221f; }
   .brand-linkedin { --brand: #0a66c2; }
-  .brand-github { --brand: #1f2328; }
-  .brand-web { --brand: var(--color-accent); }
+  .brand-github { --brand: var(--brand-github, #1f2328); }
+  .brand-web { --brand: var(--color-fg-muted); }
 
   .menu-item {
     @apply hover:bg-surface flex w-full cursor-pointer items-center gap-2.5
@@ -240,6 +347,84 @@
   .search:focus {
     @apply border-ink outline-none;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ink) 12%, transparent);
+  }
+
+  /* Side menu, as the Nav artboard draws it. */
+  .nav-logo {
+    @apply inline-flex size-[22px] items-center justify-center rounded-[6px]
+           text-[13px] font-bold text-white;
+    background-image: linear-gradient(135deg, var(--color-primary-from), var(--color-primary-to));
+  }
+
+  .nav-search {
+    @apply border-line bg-raised text-fg-subtle flex h-[34px] cursor-pointer items-center gap-2
+           rounded-md border px-2.5 text-[13px];
+    box-shadow: var(--shadow-card);
+  }
+
+  .nav-group-label {
+    @apply text-fg-subtle px-2.5 pb-1.5 font-mono text-[11px] font-medium tracking-[0.04em] uppercase;
+  }
+
+  .nav-item {
+    @apply text-fg flex h-[34px] shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13.5px]
+           font-[450] transition-colors duration-150;
+  }
+
+  a.nav-item:not(.active):hover,
+  button.nav-item:hover {
+    background: color-mix(in srgb, var(--color-line) 60%, var(--color-surface));
+  }
+
+  .nav-item.active {
+    @apply bg-raised ring-line font-semibold ring-1;
+  }
+
+  .nav-badge {
+    @apply bg-line text-fg-muted ml-auto min-w-[18px] rounded-[9px] px-1.5 py-px text-center
+           font-mono text-[11px] font-medium tabular-nums;
+  }
+
+  /* Hot is the only orange: accent fill, dark on-accent text for AA in both themes. */
+  .nav-badge.hot {
+    @apply bg-accent text-on-accent;
+  }
+
+  /* Below md the menu is a drawer over the page, under the top bar and the demo banner. */
+  @media (width < 48rem) {
+    .nav-drawer {
+      @apply absolute inset-y-0 left-0 z-30 shadow-card;
+    }
+
+    /* !important: the nav's own `flex` utility outranks this layer. */
+    .nav-drawer:not(.open) {
+      display: none !important;
+    }
+  }
+
+  .nav-scrim {
+    @apply absolute inset-0 z-20 md:hidden;
+  }
+
+  /* ⌘K command palette: a modal dialog near the top, its list scrolls. */
+  .palette {
+    @apply bg-surface border-line text-fg rounded-card max-h-[min(480px,76vh)] w-[min(560px,calc(100vw-2rem))]
+           flex-col overflow-hidden border p-0 shadow-card open:flex;
+    margin: 12vh auto auto;
+  }
+
+  /* Run log: a modal sheet on the right edge. */
+  .run-log {
+    @apply bg-surface border-line text-fg h-dvh max-h-none w-[min(520px,100vw)] max-w-none border-l p-0 shadow-card;
+    margin: 0 0 0 auto;
+  }
+
+  /* Fades the page towards bg: lighter in light mode, darker in dark. */
+  .run-log::backdrop,
+  .palette::backdrop,
+  .block-dialog::backdrop,
+  .nav-scrim {
+    background: color-mix(in srgb, var(--color-bg) 70%, transparent);
   }
 
   .stat-value {

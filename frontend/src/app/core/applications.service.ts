@@ -1,9 +1,10 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { API } from './api';
-import { Application, Artifact, Contact } from './models';
+import { QUIET } from './error.interceptor';
+import { Application, Artifact, MailItem, MailKind, MailThread, SkillRun } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationsService {
@@ -18,25 +19,42 @@ export class ApplicationsService {
     return this.http.get<Application[]>(`${API}/api/applications`);
   }
 
-  get(id: number): Observable<Application> {
-    return this.http.get<Application>(`${API}/api/applications/${id}`);
+  /** quiet: the caller says what went wrong instead of the generic error toast. */
+  get(id: number, quiet = false): Observable<Application> {
+    return this.http.get<Application>(`${API}/api/applications/${id}`, {
+      context: new HttpContext().set(QUIET, quiet),
+    });
   }
 
   patch(id: number, changes: Partial<Application>): Observable<Application> {
     return this.http.patch<Application>(`${API}/api/applications/${id}`, changes);
   }
 
-  /** Adds a person to the posting's outreach. The server gives it an id. */
-  addContact(id: number, contact: Omit<Contact, 'id' | 'created_at'>): Observable<Contact> {
-    return this.http.post<Contact>(`${API}/api/applications/${id}/outreach`, contact);
+  /** The application's mail as threads, newest thread first, with each message's new text. */
+  threads(applicationId: number): Observable<MailThread[]> {
+    return this.http.get<MailThread[]>(`${API}/api/mail/threads`, { params: { application: applicationId } });
   }
 
-  saveContact(id: number, contact: Contact): Observable<Contact> {
-    return this.http.put<Contact>(`${API}/api/applications/${id}/outreach/${contact.id}`, contact);
+  getMail(mailId: number): Observable<MailItem> {
+    return this.http.get<MailItem>(`${API}/api/mail/${mailId}`);
   }
 
-  deleteContact(id: number, contactId: string): Observable<void> {
-    return this.http.delete<void>(`${API}/api/applications/${id}/outreach/${contactId}`);
+  /** Starts /answer-writer's first draft, or with a message continues that conversation. */
+  draftReply(mailId: number, message = ''): Observable<SkillRun> {
+    return this.http.post<SkillRun>(`${API}/api/mail/${mailId}/draft`, message ? { message } : {});
+  }
+
+  useDraft(mailId: number): Observable<MailItem> {
+    return this.http.post<MailItem>(`${API}/api/mail/${mailId}/use-draft`, {});
+  }
+
+  markSent(mailId: number): Observable<MailItem> {
+    return this.http.post<MailItem>(`${API}/api/mail/${mailId}/mark-sent`, {});
+  }
+
+  /** Shehzar's kind for one email (sorted_by "you"): no re-sort or model pass changes it. */
+  changeKind(mailId: number, kind: MailKind): Observable<MailItem> {
+    return this.http.patch<MailItem>(`${API}/api/mail/${mailId}`, { kind });
   }
 
   /** Writes an email or a form answer from the application and keeps it on the row. */

@@ -1,0 +1,7 @@
+# Startups are seen by company, in two kinds, and boards belong to Hired after the seed
+
+`startups/seen.txt` lists every company the scout ever considered, kept or dropped, including the current picks, so importing it as "skipped" would empty the Startups tab. Hired therefore keeps two kinds of startup seen, both keyed on the normalised company name: **looked at** (imported from seen.txt, and later written by the scout) only filters future scouting, while **skipped** (written by Skip) also removes the startup from the tab and stops it coming back. The key is the company alone because a startup is judged as a company, unlike a match, which is one role (ADR 0003). Startup seen and job seen are separate: skipping Heylist as an outreach target must not hide its Full-Stack posting from Matches.
+
+Boards are seeded once from the "Source registry" in the job-search skill's `sources.md`. After that, Hired owns them: a rerun of the seed adds only registry rows with a new name and never overwrites an edit made in Hired. Until feature 15 switches `/job-search` to read boards from Hired, editing or disabling a board in Hired doesn't change what the skill searches. We chose this over re-syncing from `sources.md` on every import, which would silently undo Shehzar's edits. (Feature 15 removed the seed under ADR 0008: boards are now added and edited only in Hired, on the Boards tab or with `cli.py board`.)
+
+"Reach out" stamps a Hired-owned date on the startup (ADR 0002's field ownership); feature 12 turns those startups into people.

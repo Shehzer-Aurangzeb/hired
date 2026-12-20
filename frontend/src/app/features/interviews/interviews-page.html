@@ -1,0 +1,435 @@
+<div class="mx-auto flex max-w-[1080px] flex-col gap-5 px-4 pt-7 pb-12 sm:px-9">
+  <header class="flex flex-col gap-1.5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-[28px] leading-tight font-semibold tracking-tight">Interviews</h1>
+      <button type="button" class="btn btn-outline" (click)="openBank('stories')">
+        Story bank
+      </button>
+    </div>
+    @if (page(); as p) {
+      <span class="text-fg-muted text-[13px]">
+        {{ p.counts.active }} active · {{ p.counts.volunteer }} volunteer ·
+        {{ p.counts.closed_this_month }} closed this month
+      </span>
+    }
+  </header>
+
+  @if (page(); as p) {
+    <div class="flex flex-wrap items-start gap-5">
+      <div class="flex max-w-full min-w-0 flex-[1_1_300px] flex-col gap-1.5 sm:max-w-[380px]">
+        @for (c of p.active; track c.id) {
+          <button
+            type="button"
+            class="bg-raised flex w-full cursor-pointer flex-col gap-1 rounded-[11px] border px-[15px] py-[13px] text-left"
+            [class]="c.id === selected() ? 'border-ink ring-ink ring-1' : 'border-line'"
+            [attr.aria-pressed]="c.id === selected()"
+            (click)="select(c)"
+          >
+            <span class="flex w-full justify-between gap-2">
+              <span class="text-[14.5px] font-medium">{{ c.company }}</span>
+              <span
+                class="flex-none self-start rounded-[5px] px-[7px] py-0.5 text-[11.5px] tabular-nums"
+                [class]="c.hot ? 'bg-accent-soft text-accent-fg' : 'bg-surface text-fg-muted'"
+                >{{ c.chip }}</span
+              >
+            </span>
+            <span class="text-fg-subtle line-clamp-2 text-[12.5px]">{{ c.stage }}</span>
+          </button>
+        } @empty {
+          <p class="text-fg-subtle text-[13px]">No active interview processes.</p>
+        }
+        @if (p.closed.length) {
+          <h2
+            class="text-fg-subtle px-1 pt-3.5 pb-1 text-[11px] font-normal tracking-[0.04em] uppercase"
+          >
+            Closed
+          </h2>
+          @for (c of p.closed; track c.id) {
+            <button
+              type="button"
+              class="cursor-pointer px-1 text-left text-[13px] hover:underline"
+              [class]="c.id === selected() ? 'text-fg' : 'text-fg-subtle'"
+              [attr.aria-pressed]="c.id === selected()"
+              (click)="select(c)"
+            >
+              {{ c.company }} · {{ c.closed_reason }}
+            </button>
+          }
+        }
+      </div>
+
+      @if (detail(); as d) {
+        <article class="card flex min-w-0 flex-[999_1_440px] flex-col gap-5 px-5 py-5.5 sm:px-6.5">
+          <div class="flex flex-col gap-1.5">
+            <span class="text-fg-muted text-[13px]">{{ d.role }}</span>
+            <h2 class="text-[22px] font-semibold tracking-tight">{{ d.company }}</h2>
+          </div>
+          @if (draft(); as f) {
+            <form class="flex flex-col gap-5" (submit)="$event.preventDefault(); save(d, f)">
+              <fieldset class="flex flex-col gap-2">
+                <legend class="label">Stages</legend>
+                @for (s of f.stages; track $index) {
+                  <div class="flex gap-2">
+                    <input
+                      class="field"
+                      [value]="s"
+                      [attr.aria-label]="'Stage ' + ($index + 1)"
+                      (input)="setStage($index, $any($event.target).value)"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-outline"
+                      [attr.aria-label]="'Remove stage ' + ($index + 1)"
+                      (click)="removeStage($index)"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                }
+                <button type="button" class="btn btn-outline self-start" (click)="addStage()">
+                  Add stage
+                </button>
+              </fieldset>
+
+              <label class="flex flex-col">
+                <span class="label">Current stage</span>
+                <select class="select" (change)="setCurrent($any($event.target).value)">
+                  <option value="" [selected]="f.current === null">Not set</option>
+                  @for (s of f.stages; track $index) {
+                    <option [value]="$index" [selected]="$index === f.current">
+                      {{ s || 'Stage ' + ($index + 1) }}
+                    </option>
+                  }
+                </select>
+              </label>
+
+              <fieldset class="flex flex-col gap-2">
+                <legend class="label">Next date</legend>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+                  <label class="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="when"
+                      class="accent-ink size-4 cursor-pointer"
+                      aria-label="On a date"
+                      [checked]="f.when === 'date'"
+                      (change)="setWhen('date')"
+                    />
+                    <input
+                      type="date"
+                      class="field w-auto"
+                      aria-label="Next date"
+                      [value]="f.date"
+                      (input)="setDate($any($event.target).value)"
+                    />
+                  </label>
+                  <label class="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="when"
+                      class="accent-ink size-4 cursor-pointer"
+                      [checked]="f.when === 'time pending'"
+                      (change)="setWhen('time pending')"
+                    />
+                    Time pending
+                  </label>
+                  <label class="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="when"
+                      class="accent-ink size-4 cursor-pointer"
+                      [checked]="f.when === 'not booked'"
+                      (change)="setWhen('not booked')"
+                    />
+                    Not booked
+                  </label>
+                </div>
+              </fieldset>
+
+              <fieldset class="flex flex-col gap-2">
+                <legend class="label">Prep</legend>
+                @for (p of f.prep; track $index) {
+                  <div class="flex gap-2">
+                    <input
+                      class="field"
+                      [value]="p.text"
+                      [attr.aria-label]="'Prep item ' + ($index + 1)"
+                      (input)="setPrep($index, $any($event.target).value)"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-outline"
+                      [attr.aria-label]="'Remove prep item ' + ($index + 1)"
+                      (click)="removePrep($index)"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                }
+                <button type="button" class="btn btn-outline self-start" (click)="addPrep()">
+                  Add prep item
+                </button>
+              </fieldset>
+
+              <div class="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  class="btn btn-outline"
+                  [disabled]="saving() || (f.when === 'date' && !f.date)"
+                >
+                  {{ saving() ? 'Saving…' : 'Save' }}
+                </button>
+                <button type="button" class="btn btn-outline" (click)="draft.set(null)">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          } @else {
+            @if (d.stages.length) {
+              <ol class="flex gap-1.5" aria-label="Stages">
+                @for (s of d.stages; track $index) {
+                  <li
+                    class="flex min-w-0 flex-1 flex-col gap-1.5"
+                    [attr.aria-current]="$index === d.current ? 'step' : null"
+                  >
+                    <span class="block h-1 rounded-[2px]" [class]="bar(d, $index)"></span>
+                    <span
+                      class="text-[12px]"
+                      [class]="$index === d.current ? 'text-fg font-medium' : 'text-fg-subtle'"
+                      >{{ s }}</span
+                    >
+                  </li>
+                }
+              </ol>
+            } @else {
+              <p class="text-fg-subtle text-[12.5px]">{{ d.stage_text }}</p>
+            }
+            @if (d.closed_reason) {
+              <p class="text-fg-muted text-[14px]">
+                Closed {{ d.closed_on }}: {{ d.closed_reason }}.
+              </p>
+            }
+            <div class="border-accent flex flex-col gap-1 border-l-2 py-0.5 pl-3.5">
+              <span class="text-fg-subtle text-[11px] tracking-[0.04em] uppercase">
+                Next
+                @if (!d.closed_reason) {
+                  · <span class="tabular-nums">{{ d.chip }}</span>
+                }
+              </span>
+              <p class="text-[15px] leading-normal">{{ d.next_text || 'Nothing yet.' }}</p>
+            </div>
+            @if (d.prep.length) {
+              <div class="flex flex-col gap-2.5">
+                <span class="text-fg-subtle text-[11px] tracking-[0.04em] uppercase">Prep</span>
+                @for (p of d.prep; track p.id) {
+                  <label class="flex cursor-pointer items-center gap-2.5 text-[14px]">
+                    <input
+                      type="checkbox"
+                      class="accent-ink size-4 shrink-0 cursor-pointer"
+                      [checked]="p.done"
+                      (change)="tick(d, p.id, $any($event.target))"
+                    />
+                    <span [class]="p.done ? 'text-fg-subtle line-through' : ''">{{ p.text }}</span>
+                  </label>
+                }
+              </div>
+            }
+            @if (d.asked.length) {
+              <div class="flex flex-col gap-2.5">
+                <span class="text-fg-subtle text-[11px] tracking-[0.04em] uppercase">Asked</span>
+                <ul class="flex flex-col gap-2">
+                  @for (q of d.asked; track q.id) {
+                    <li class="text-[14px]">
+                      @if (q.answer) {
+                        <details>
+                          <summary class="cursor-pointer">
+                            {{ q.question }}
+                            <span class="text-fg-subtle text-[12px] tabular-nums">{{
+                              q.asked_on ? day(q.asked_on) : ''
+                            }}</span>
+                          </summary>
+                          <p
+                            class="text-fg-muted mt-1.5 pl-4 text-[13px] leading-relaxed break-words whitespace-pre-wrap"
+                          >
+                            {{ q.answer }}
+                          </p>
+                        </details>
+                      } @else {
+                        {{ q.question }}
+                        <span class="text-fg-subtle text-[12px] tabular-nums">{{
+                          q.asked_on ? day(q.asked_on) : ''
+                        }}</span>
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (d.mail.length) {
+              <div class="flex flex-col gap-2.5">
+                <span class="text-fg-subtle text-[11px] tracking-[0.04em] uppercase">Mail</span>
+                <ul class="flex flex-col gap-2">
+                  @for (m of d.mail; track m.id) {
+                    <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[14px]">
+                      <span class="flex min-w-0 flex-col">
+                        <span class="truncate">{{ m.subject }}</span>
+                        <span class="text-fg-subtle text-[12px]">
+                          {{ m.from }} ·
+                          <time class="tabular-nums" [attr.datetime]="m.received">{{ mailDay(m.received) }}</time>
+                        </span>
+                      </span>
+                      <a
+                        class="btn btn-outline !min-h-[30px] shrink-0 !px-2.5 !py-1 text-[12.5px]"
+                        [href]="reply.threadUrl(m.thread_id)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >Open in Gmail</a
+                      >
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (logging(); as f) {
+              <form class="flex flex-col gap-3" (submit)="$event.preventDefault(); saveLog(d, f)">
+                <label class="flex flex-col gap-1.5">
+                  <span class="label">Questions, one per line</span>
+                  <textarea
+                    class="field min-h-28"
+                    [value]="f.text"
+                    (input)="logging.set({ text: $any($event.target).value, on: f.on })"
+                  ></textarea>
+                </label>
+                <label class="flex flex-col gap-1.5 self-start">
+                  <span class="label">Asked on</span>
+                  <input
+                    type="date"
+                    class="field"
+                    [value]="f.on"
+                    (input)="logging.set({ text: f.text, on: $any($event.target).value })"
+                  />
+                </label>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="submit"
+                    class="btn btn-outline"
+                    [disabled]="saving() || !f.text.trim() || !f.on"
+                  >
+                    {{ saving() ? 'Saving…' : 'Save' }}
+                  </button>
+                  <button type="button" class="btn btn-outline" (click)="logging.set(null)">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            }
+            <div class="flex flex-wrap gap-2 pt-1">
+              @if (!d.closed_reason) {
+                <app-run-button skill="interview-prep" [args]="d.company" [primary]="true" />
+              }
+              <button type="button" class="btn btn-outline" (click)="edit(d)">Edit</button>
+              <button
+                type="button"
+                class="btn btn-outline"
+                [disabled]="!d.sheet"
+                [attr.title]="d.sheet ? null : 'No answer sheet yet'"
+                (click)="openSheet(d)"
+              >
+                Answer sheet
+              </button>
+              @if (!logging()) {
+                <button type="button" class="btn btn-outline" (click)="startLog()">
+                  Log what was asked
+                </button>
+              }
+            </div>
+          }
+        </article>
+      } @else if (detailFailed()) {
+        <p class="text-danger text-[13px]" role="alert">Could not load this process.</p>
+      }
+    </div>
+  } @else if (failed()) {
+    <p class="text-danger text-[13px]" role="alert">
+      Could not load Interviews.
+      <button type="button" class="underline" (click)="load()">Try again</button>
+    </p>
+  }
+
+  <dialog
+    #drawerDialog
+    class="run-log"
+    aria-labelledby="interviews-drawer-title"
+    (close)="drawer.set(null)"
+    (click)="$event.target === drawerDialog && drawerDialog.close()"
+  >
+    <div class="flex h-full flex-col gap-5 overflow-y-auto p-5">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="interviews-drawer-title" class="min-w-0 truncate text-[15px] font-semibold">
+          {{ drawerTitle() }}
+        </h2>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          aria-label="Close"
+          (click)="drawerDialog.close()"
+        >
+          <app-icon name="x" [size]="14" />
+        </button>
+      </div>
+
+      @if (drawer() === 'stories' || drawer() === 'platforms') {
+        <div
+          class="border-line -mt-2 flex gap-1 border-b"
+          role="tablist"
+          aria-label="Story bank or platforms"
+        >
+          @for (t of bankTabs; track t.id) {
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="drawer() === t.id"
+              aria-controls="interviews-drawer-panel"
+              class="-mb-px flex min-h-11 cursor-pointer items-center border-b-2 px-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-150"
+              [class]="
+                drawer() === t.id
+                  ? 'border-ink text-fg'
+                  : 'text-fg-muted hover:text-fg border-transparent'
+              "
+              (click)="drawer() !== t.id && openBank(t.id)"
+            >
+              {{ t.label }}
+            </button>
+          }
+        </div>
+      }
+
+      <div
+        id="interviews-drawer-panel"
+        class="flex flex-col gap-5"
+        [attr.role]="drawer() === 'sheet' ? null : 'tabpanel'"
+      >
+        @if (drawerFailed()) {
+          <p class="text-danger text-[13px]" role="alert">Could not load this.</p>
+        } @else if (sections(); as list) {
+          @for (s of list; track $index) {
+            <section class="flex flex-col gap-1.5">
+              @if (s.heading) {
+                <h3 class="text-[13.5px] font-semibold">{{ s.heading }}</h3>
+              }
+              <div
+                class="text-fg-muted text-[13px] leading-relaxed break-words whitespace-pre-wrap"
+              >
+                {{ s.body }}
+              </div>
+            </section>
+          } @empty {
+            <p class="text-fg-subtle text-[13px]">Nothing here yet.</p>
+          }
+        } @else {
+          <p class="text-fg-subtle text-[13px]">Loading…</p>
+        }
+      </div>
+    </div>
+  </dialog>
+</div>

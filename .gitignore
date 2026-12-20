@@ -21,3 +21,6 @@ backend/.hired-demo.pid
 backend/.hired-ollama.pid
 backend/.hired-demo.log
 backend/.ask-log.jsonl
+
+# Specs and tickets from the AI workflow
+issues/

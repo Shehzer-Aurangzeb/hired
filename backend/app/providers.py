@@ -14,10 +14,8 @@ An Anthropic API key provider would be a third class here with the same run().
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -226,18 +224,40 @@ class Demo(Provider):
         return demo.answer(schema, prompt)
 
 
-# ponytail: cached for the life of the server; restart Hired after updating claude.
-@lru_cache
-def _newest_claude() -> str | None:
-    """
-    The newest `claude` on PATH. With nvm there is one per Node version, and
-    the first on PATH can be an old one that refuses new models.
-    """
+# Where installers put `claude`, for when Hired was started from a shell whose
+# PATH lacks it: with nvm, the active Node version may not be the one claude was
+# installed under, and an app launched from Finder or launchd gets a bare PATH.
+INSTALL_DIRS = (
+    ".nvm/versions/node/*/bin", ".claude/local", ".local/bin", ".npm-global/bin",
+    ".volta/bin", ".bun/bin", "/opt/homebrew/bin", "/usr/local/bin",
+)
+
+_found: str | None = None
+
+
+def _candidates() -> list[str]:
+    folders = os.environ.get("PATH", "").split(os.pathsep)
+    for pattern in INSTALL_DIRS:
+        root = Path("/") if pattern.startswith("/") else Path.home()
+        folders += sorted(str(p) for p in root.glob(pattern.lstrip("/")))
     found = []
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
+    for folder in folders:
         path = str(Path(folder) / "claude")
         if os.access(path, os.X_OK) and path not in found:
             found.append(path)
+    return found
+
+
+def _newest_claude() -> str | None:
+    """
+    The newest `claude` on PATH or in a usual install folder. With nvm there is
+    one per Node version, and the first found can be an old one that refuses new
+    models. A hit is kept until it disappears; a miss is never kept, so
+    installing claude works without restarting Hired.
+    """
+    global _found
+    if _found and os.access(_found, os.X_OK):
+        return _found
 
     def version(path: str) -> tuple[int, ...]:
         try:
@@ -247,17 +267,28 @@ def _newest_claude() -> str | None:
         match = re.match(r"(\d+)\.(\d+)\.(\d+)", out.strip())
         return tuple(map(int, match.groups())) if match else ()
 
-    return max(found, key=version, default=None) or shutil.which("claude")
+    _found = max(_candidates(), key=version, default=None)
+    return _found
 
 
 def claude_binary() -> str:
     configured = get_settings().claude_path
-    found = configured or _newest_claude()
-    if not found or not Path(found).exists():
+    if configured:
+        if Path(configured).exists():
+            return configured
         raise HTTPException(
             503,
-            "Claude Code is not installed where Hired can see it. Install it, or set "
-            "HIRED_CLAUDE_PATH to the output of `which claude`.",
+            f"HIRED_CLAUDE_PATH is set to {configured}, which does not exist. Fix it to the "
+            "output of `which claude` in a terminal, or remove it so Hired finds claude itself, "
+            "then run `bin/hired restart`.",
+        )
+    found = _newest_claude()
+    if not found:
+        raise HTTPException(
+            503,
+            "Claude Code isn't installed anywhere Hired looks (your PATH, nvm, ~/.claude/local, "
+            "~/.local/bin, Homebrew). Install it with `npm install -g @anthropic-ai/claude-code`, "
+            "or set HIRED_CLAUDE_PATH to the output of `which claude`. No restart needed after installing.",
         )
     return found
 

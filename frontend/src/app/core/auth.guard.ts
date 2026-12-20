@@ -23,5 +23,5 @@ export const guestGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
 
-  return auth.ensure().pipe(map((ok) => !ok || router.createUrlTree(['/generate'])));
+  return auth.ensure().pipe(map((ok) => !ok || router.createUrlTree(['/today'])));
 };

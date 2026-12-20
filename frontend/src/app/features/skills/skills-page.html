@@ -1,0 +1,253 @@
+<div class="mx-auto flex max-w-[1180px] flex-col gap-5 px-4 pt-7 pb-12 sm:px-8">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div class="flex flex-col gap-1">
+      <h1 class="text-[28px] leading-tight font-semibold tracking-tight">Skills</h1>
+      <p class="text-fg-muted text-[14px]">
+        @if (list(); as l) {
+          The {{ l.skills.length }} skills in the Job Search folder. Pick one to see what it does and its rules.
+        } @else {
+          The skills in the Job Search folder.
+        }
+      </p>
+    </div>
+    @if (stale() > 0) {
+      <button type="button" class="btn btn-outline" [disabled]="summarizingAll()" (click)="summarizeAll()">Summarize all ({{ stale() }})</button>
+    }
+  </header>
+
+  @if (error(); as message) {
+    <p class="card text-fg-muted px-5 py-4 text-[13.5px]" role="alert">{{ message }}</p>
+  } @else if (list(); as l) {
+    <div class="flex flex-wrap items-start gap-5">
+      <nav class="flex min-w-0 flex-[1_1_260px] flex-col gap-4 sm:max-w-[340px]" aria-label="Skills and documents">
+        <ul class="card flex flex-col gap-0.5 p-1.5">
+          @for (s of l.skills; track s.name) {
+            <li>
+              <button
+                type="button"
+                class="flex w-full cursor-pointer flex-col gap-0.5 rounded-md px-3 py-2.5 text-left transition-colors"
+                [class]="picked()?.kind === 'skill' && picked()?.name === s.name ? 'bg-surface' : 'hover:bg-surface'"
+                [attr.aria-current]="picked()?.kind === 'skill' && picked()?.name === s.name ? 'true' : null"
+                (click)="pickSkill(s.name)"
+              >
+                <span class="flex items-center gap-2">
+                  <span class="font-mono text-[13px] font-semibold">/{{ s.name }}</span>
+                  @if (s.has_change) {
+                    <span class="bg-accent-soft text-accent-fg rounded-full px-1.5 text-[10.5px] font-medium">Change open</span>
+                  }
+                </span>
+                <span class="text-fg-muted line-clamp-1 text-[12px] leading-snug">{{ s.summary ?? s.description }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+
+        <section class="flex flex-col gap-2">
+          <h2 class="text-fg-subtle mx-1 text-[11.5px] font-medium tracking-[0.04em] uppercase">Documents</h2>
+          <ul class="card flex flex-col gap-0.5 p-1.5">
+            @for (d of l.documents; track d) {
+              <li>
+                <button
+                  type="button"
+                  class="w-full cursor-pointer rounded-md px-3 py-2 text-left font-mono text-[12.5px] transition-colors"
+                  [class]="picked()?.kind === 'doc' && picked()?.name === d ? 'bg-surface' : 'hover:bg-surface'"
+                  [attr.aria-current]="picked()?.kind === 'doc' && picked()?.name === d ? 'true' : null"
+                  (click)="pickDoc(d)"
+                >
+                  {{ d }}
+                </button>
+              </li>
+            }
+            <li>
+              <a routerLink="/profile" class="hover:bg-surface flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 transition-colors">
+                <span class="font-mono text-[12.5px]">master.md</span>
+                <span class="text-fg-subtle text-[12px]">Profile</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+      </nav>
+
+      <section class="card flex min-w-0 flex-[999_1_420px] flex-col gap-4 px-6 py-5.5">
+        @if (detailError(); as message) {
+          <p class="text-fg-muted text-[13.5px]" role="alert">{{ message }}</p>
+        } @else if (picked()?.kind === 'doc') {
+          @if (doc(); as d) {
+            <h2 class="font-mono text-[20px] font-bold">{{ d.name }}</h2>
+            <pre class="bg-surface border-line overflow-x-auto rounded-[10px] border p-4 font-mono text-[12.5px] leading-[1.55] whitespace-pre-wrap">{{ d.text || 'Empty.' }}</pre>
+          }
+        } @else if (skill(); as s) {
+          <div class="flex flex-col gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-mono text-[22px] font-bold">/{{ s.name }}</h2>
+              @if (!s.change && !chatOpen()) {
+                <button type="button" class="btn btn-outline" (click)="chatOpen.set(true)">Change this skill</button>
+              }
+            </div>
+            <p class="text-fg-muted max-w-[640px] text-[14px] leading-normal">{{ item()?.description }}</p>
+          </div>
+
+          <form class="flex flex-wrap items-center gap-2" (submit)="$event.preventDefault()">
+            <label class="sr-only" [for]="'args-' + s.name">Arguments for /{{ s.name }}</label>
+            <input
+              class="field min-w-0 flex-[1_1_220px] font-mono"
+              [id]="'args-' + s.name"
+              [placeholder]="item()?.argument_hint || 'Arguments (optional)'"
+              [value]="args()"
+              (input)="args.set($any($event.target).value)"
+            />
+            <app-run-button [skill]="s.name" [args]="args().trim()" label="Run" [primary]="!s.change && !chatOpen()" [disabled]="!!item()?.argument_hint && !args().trim()" />
+          </form>
+
+          <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
+            @for (box of [{ label: 'Reads', files: s.reads }, { label: 'Writes in Hired', files: s.writes }]; track box.label) {
+              <div class="bg-surface border-line flex flex-col gap-1 rounded-[10px] border px-3.5 py-3">
+                <span class="text-fg-subtle text-[11px] font-semibold tracking-[0.06em] uppercase">{{ box.label }}</span>
+                @if (s.stale) {
+                  <span class="text-fg-subtle text-[13.5px]">Not summarized yet</span>
+                  @if ($first) {
+                    <button type="button" class="btn btn-outline self-start" [disabled]="busy(s.name)" (click)="summarize(s.name)">
+                      {{ busy(s.name) ? 'Summarizing…' : 'Summarize' }}
+                    </button>
+                  }
+                } @else if (box.files.length) {
+                  <ul class="flex flex-col gap-0.5">
+                    @for (file of box.files; track file) {
+                      <li class="font-mono text-[12.5px] break-all">{{ file }}</li>
+                    }
+                  </ul>
+                } @else {
+                  <span class="text-[13.5px]">Nothing</span>
+                }
+              </div>
+            }
+            <div class="bg-surface border-line flex flex-col gap-1 rounded-[10px] border px-3.5 py-3">
+              <span class="text-fg-subtle text-[11px] font-semibold tracking-[0.06em] uppercase">Last run</span>
+              @if (lastRun(); as run) {
+                <button type="button" class="link flex cursor-pointer items-center gap-1.5 self-start text-left text-[13.5px]" (click)="openRun(run)">
+                  <span class="size-1.5 shrink-0 rounded-full" [class]="dot()" aria-hidden="true"></span>
+                  {{ run.status }} · {{ ago(run.started_at) }}
+                </button>
+              } @else {
+                <span class="text-[13.5px]">Never run</span>
+              }
+            </div>
+          </div>
+
+          @if (s.change || chatOpen()) {
+            <section class="border-line flex flex-col gap-3 rounded-[10px] border p-4" aria-label="Skill change">
+              <header class="flex flex-wrap items-baseline gap-2">
+                <h3 class="section-title">Change this skill</h3>
+                <p class="text-fg-subtle text-[12px]">Claude reads the skill and talks it through; it can't write anything.</p>
+              </header>
+              @if (s.change?.messages?.length) {
+                <ul class="flex max-h-[420px] flex-col gap-2 overflow-y-auto">
+                  @for (m of s.change!.messages; track $index) {
+                    <li
+                      class="max-w-[85%] rounded-md px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap"
+                      [class]="m.role === 'user' ? 'bg-surface self-end' : 'bg-raised border-line self-start border'"
+                    >
+                      <span class="sr-only">{{ m.role === 'user' ? 'You' : 'Claude' }}:</span>{{ m.text }}
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="text-fg-muted text-[13px]">Say what you want different about <code class="font-mono">/{{ s.name }}</code>.</p>
+              }
+              @if (turnRunning()) {
+                <p class="text-fg-muted flex items-center gap-2 text-[12px]" role="status">
+                  <span class="bg-accent size-1.5 shrink-0 animate-pulse rounded-full" aria-hidden="true"></span>
+                  Claude is reading and answering…
+                </p>
+              } @else if (s.change?.run; as turn) {
+                @if (turn.status !== 'done') {
+                  <p class="text-fg-muted text-[12px]" role="alert">
+                    That turn {{ turn.status }}; Claude did not answer.
+                    <button type="button" class="link" (click)="openRun(turn)">See the run</button>
+                  </p>
+                }
+              }
+              @if (proposal()) {
+                <div class="flex flex-col gap-2">
+                  <span class="text-fg-subtle text-[11px] font-semibold tracking-[0.06em] uppercase">Proposed SKILL.md</span>
+                  <pre
+                    class="bg-surface border-line max-h-[32rem] overflow-auto rounded-[10px] border py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
+                    role="region"
+                    aria-label="Proposed changes to SKILL.md, line by line"
+                  ><!--
+               -->@for (line of diff(); track $index) {<!--
+                 --><div
+                      [class]="
+                        'border-l-2 py-px pr-3 pl-[calc(0.75rem-2px)] ' +
+                        (line.op === '+' ? 'bg-ok-soft text-ok border-ok' : line.op === '-' ? 'bg-danger-soft text-danger border-danger' : 'text-fg-muted border-transparent')
+                      "
+                    ><span class="sr-only">{{ line.op === '+' ? 'Added: ' : line.op === '-' ? 'Removed: ' : '' }}</span>{{ line.text || ' ' }}</div><!--
+               -->}</pre>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" class="btn btn-primary" [disabled]="sending() || turnRunning()" (click)="approve()">Approve</button>
+                    <button type="button" class="btn btn-ghost" (click)="dismissed.set(proposal())">Back to chat</button>
+                    <button type="button" class="btn btn-ghost" [disabled]="sending()" (click)="discard()">Discard</button>
+                  </div>
+                </div>
+              }
+              <form class="flex flex-col gap-2" (submit)="$event.preventDefault(); send()">
+                <label class="sr-only" [for]="'change-' + s.name">Message to Claude about /{{ s.name }}</label>
+                <textarea
+                  class="field min-h-[72px]"
+                  [id]="'change-' + s.name"
+                  placeholder="What should change, and why"
+                  [value]="message()"
+                  (input)="message.set($any($event.target).value)"
+                  (keydown.meta.enter)="send()"
+                  (keydown.control.enter)="send()"
+                ></textarea>
+                <div class="flex items-center gap-2">
+                  <button type="submit" class="btn" [class]="proposal() ? 'btn-outline' : 'btn-primary'" [disabled]="sending() || turnRunning() || !message().trim()">Send</button>
+                  @if (canWriteUp()) {
+                    <button type="button" class="btn btn-outline" [disabled]="sending() || turnRunning()" (click)="writeUp()">Write it up</button>
+                  }
+                  @if (s.change) {
+                    @if (!proposal()) {
+                      <button type="button" class="btn btn-ghost" [disabled]="sending()" (click)="discard()">Discard</button>
+                    }
+                  } @else {
+                    <button type="button" class="btn btn-ghost" (click)="chatOpen.set(false)">Cancel</button>
+                  }
+                </div>
+              </form>
+            </section>
+          }
+
+          <div class="flex flex-col gap-1.5">
+            <span class="text-fg-subtle text-[11px] font-semibold tracking-[0.06em] uppercase">SKILL.md</span>
+            <pre class="bg-surface border-line overflow-x-auto rounded-[10px] border p-4 font-mono text-[12.5px] leading-[1.55] whitespace-pre-wrap">{{ s.text }}</pre>
+          </div>
+
+          @if (s.backups.length) {
+            <section class="flex flex-col gap-1.5" aria-label="Earlier versions">
+              <h3 class="text-fg-subtle text-[11px] font-semibold tracking-[0.06em] uppercase">Earlier versions</h3>
+              <ul class="border-line divide-line flex flex-col divide-y rounded-[10px] border">
+                @for (b of s.backups; track b.name) {
+                  <li class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
+                    <span class="text-[13.5px]">
+                      {{ stamp(b.time) }} <span class="text-fg-subtle">· {{ ago(b.time) }}</span>
+                    </span>
+                    <button
+                      type="button"
+                      class="btn btn-ghost"
+                      [disabled]="sending() || !!s.change"
+                      [title]="s.change ? 'Approve or discard the open change first' : ''"
+                      (click)="revert(b)"
+                    >
+                      Revert
+                    </button>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        }
+      </section>
+    </div>
+  }
+</div>

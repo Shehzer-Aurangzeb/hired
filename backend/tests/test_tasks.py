@@ -76,6 +76,34 @@ def test_an_invented_quote_is_refused():
         tasks.check_fit(answer, SOURCE)
 
 
+POSTING = "Senior React role. To apply, send your CV to jobs@acme.io with the subject React. Questions? hi@acme.io"
+
+
+def test_an_email_application_quoting_the_posting_passes():
+    answer = fit_answer(apply_method="email", apply_email="jobs@acme.io",
+                        apply_quote="To apply, send your CV to jobs@acme.io with the subject React.")
+    assert tasks.check_fit(answer, SOURCE, POSTING).apply_email == "jobs@acme.io"
+
+
+def test_an_email_application_with_an_invented_quote_is_refused():
+    answer = fit_answer(apply_method="email", apply_email="jobs@acme.io", apply_quote="Email jobs@acme.io to apply.")
+    with pytest.raises(tasks.Invalid, match="not in the posting"):
+        tasks.check_fit(answer, SOURCE, POSTING)
+
+
+def test_an_address_missing_from_its_quote_is_refused():
+    answer = fit_answer(apply_method="email", apply_email="hr@acme.io",
+                        apply_quote="To apply, send your CV to jobs@acme.io with the subject React.")
+    with pytest.raises(tasks.Invalid, match="must appear"):
+        tasks.check_fit(answer, SOURCE, POSTING)
+
+
+def test_a_link_application_drops_any_address():
+    answer = fit_answer(apply_method="link", apply_email="hi@acme.io", apply_quote="Questions? hi@acme.io")
+    checked = tasks.check_fit(answer, SOURCE, POSTING)
+    assert (checked.apply_email, checked.apply_quote) == ("", "")
+
+
 def test_a_requirement_both_met_and_missing_is_refused():
     with pytest.raises(tasks.Invalid, match="both met and a gap"):
         tasks.check_fit(fit_answer(gaps=[{"requirement": "react", "required": True}]), SOURCE)
@@ -349,18 +377,47 @@ def test_an_outdated_claude_says_to_update(monkeypatch):
     assert "claude update" in providers.ClaudeCode("claude-opus-5-5").plain(said)
 
 
+def _fake_claude(folder, version):
+    folder.mkdir(parents=True)
+    binary = folder / "claude"
+    binary.write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
+    binary.chmod(0o755)
+    return str(binary)
+
+
 def test_the_newest_claude_on_path_wins(monkeypatch, tmp_path):
-    for name, version in (("old", "2.1.109"), ("new", "2.1.319")):
-        (tmp_path / name).mkdir()
-        binary = tmp_path / name / "claude"
-        binary.write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
-        binary.chmod(0o755)
+    _fake_claude(tmp_path / "old", "2.1.109")
+    new = _fake_claude(tmp_path / "new", "2.1.319")
     monkeypatch.setenv("PATH", f"{tmp_path / 'old'}:{tmp_path / 'new'}")
-    providers._newest_claude.cache_clear()
-    try:
-        assert providers._newest_claude() == str(tmp_path / "new" / "claude")
-    finally:
-        providers._newest_claude.cache_clear()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(providers, "INSTALL_DIRS", ())
+    monkeypatch.setattr(providers, "_found", None)
+    assert providers._newest_claude() == new
+
+
+def test_claude_under_another_nvm_node_is_found(monkeypatch, tmp_path):
+    # Hired started while nvm had a Node version active that has no claude.
+    home = tmp_path / "home"
+    (home / ".nvm/versions/node/v24.0.0/bin").mkdir(parents=True)
+    installed = _fake_claude(home / ".nvm/versions/node/v22.21.1/bin", "2.1.319")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(providers, "INSTALL_DIRS", (".nvm/versions/node/*/bin",))
+    monkeypatch.setattr(providers, "_found", None)
+    assert providers._newest_claude() == installed
+
+
+def test_a_miss_is_not_remembered(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(providers, "INSTALL_DIRS", ())
+    monkeypatch.setattr(providers, "_found", None)
+    monkeypatch.setattr(providers.get_settings(), "claude_path", "")
+    with pytest.raises(HTTPException) as missing:
+        providers.claude_binary()
+    assert missing.value.status_code == 503 and "No restart needed" in missing.value.detail
+    installed = _fake_claude(tmp_path / "bin", "2.1.319")
+    assert providers.claude_binary() == installed
 
 
 def test_a_revision_carries_the_notes_and_the_last_proposal(client, monkeypatch, tmp_path):

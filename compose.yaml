@@ -7,6 +7,8 @@ services:
       # localhost inside the container is the container. The model runs on the
       # host, natively, because Docker Desktop has no access to the Mac's GPU.
       HIRED_OLLAMA_URL: http://host.docker.internal:11434
+      # The host port, so Gmail's sign-in comes back to the right address.
+      HIRED_PORT: ${HIRED_PORT:-8000}
     extra_hosts:
       - "host.docker.internal:host-gateway"   # Linux; a no-op on Docker Desktop
     # Published on localhost only: the database holds your CV data.

@@ -1,0 +1,97 @@
+@if (selected(); as s) {
+  <div class="flex flex-wrap items-start gap-5">
+    <ul class="flex max-w-[400px] flex-[1_1_300px] flex-col gap-1.5" aria-label="Startups">
+      @for (x of page().startups; track x.id) {
+        @if (x.reached_out_at && $index === page().header.open) {
+          <li class="text-fg-subtle mt-3 text-[11px] font-medium tracking-wide uppercase" role="heading" aria-level="3">Reached out</li>
+        }
+        <li class="flex items-center gap-2">
+          <button
+            type="button"
+            class="bg-raised flex min-w-0 flex-1 cursor-pointer flex-col gap-[5px] rounded-[11px] border px-[15px] py-[13px] text-left"
+            [class]="(x.id === s.id ? 'border-ink ring-ink ring-1' : 'border-line') + (x.reached_out_at ? ' text-fg-subtle' : '')"
+            [attr.aria-pressed]="x.id === s.id"
+            (click)="selectedId.set(x.id)"
+          >
+            <span class="text-fg-muted text-[12.5px]">{{ x.name }}{{ x.city ? ' · ' + x.city : '' }}</span>
+            @if (x.team_size) {
+              <span class="text-fg-subtle text-[11.5px] tabular-nums">{{ x.team_size }}</span>
+            }
+            <span class="line-clamp-2 text-[14px] leading-[1.35] font-medium">{{ x.what }}</span>
+          </button>
+          @if (x.reached_out_at) {
+            <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="reachOut(x, false)">Undo</button>
+          }
+        </li>
+      }
+    </ul>
+
+    <!-- Sticky, so a startup picked far down the list shows its card without scrolling back up. -->
+    <article class="card sticky top-4 max-h-[calc(100dvh-2rem)] min-w-0 flex-[999_1_440px] overflow-y-auto rounded-[14px]">
+      <div class="flex flex-col gap-[18px] px-6.5 py-5.5">
+        <div class="flex flex-col gap-1.5">
+          <span class="text-fg-muted text-[13px] tabular-nums">{{ s.name }}{{ s.city ? ' · ' + s.city : '' }} · found {{ day(s.found) }}</span>
+          <h2 class="text-[19px] leading-[1.3] font-semibold tracking-tight">{{ s.what }}</h2>
+          @if (s.team_size) {
+            <div class="mt-1 flex flex-wrap gap-1.5">
+              <span class="bg-surface text-fg-muted rounded-[5px] px-2 py-[3px] text-[11.5px] tabular-nums">{{ s.team_size }}</span>
+            </div>
+          }
+        </div>
+        @if (s.fit || s.contribution) {
+          <div class="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-[18px]">
+            @if (s.fit) {
+              <div class="flex flex-col gap-2">
+                <span class="text-ok text-[11px] font-medium tracking-[0.04em] uppercase">Why it fits</span>
+                <p class="text-[14px] leading-[1.55]">{{ s.fit }}</p>
+              </div>
+            }
+            @if (s.contribution) {
+              <div class="flex flex-col gap-2">
+                <span class="text-fg-subtle text-[11px] font-medium tracking-[0.04em] uppercase">Contribution idea</span>
+                <p class="text-[14px] leading-[1.55] break-words">{{ s.contribution }}</p>
+              </div>
+            }
+          </div>
+        }
+        @for (f of [
+          { label: 'Raised', text: s.raised, link: s.raised_link },
+          { label: 'Person', text: s.person, link: null },
+          { label: 'Jobs page', text: s.jobs_page, link: null },
+          { label: 'Open source', text: s.open_source, link: null }
+        ]; track f.label) {
+          @if (f.text) {
+            <div class="flex flex-col gap-1.5">
+              <span class="text-fg-subtle text-[11px] font-medium tracking-[0.04em] uppercase">{{ f.label }}</span>
+              <p class="text-[14px] leading-[1.55] break-words">
+                {{ f.text }}
+                @if (f.link; as url) {
+                  <a class="text-fg-muted ml-1 text-[13px] underline" [href]="url" target="_blank" rel="noopener">Source</a>
+                }
+              </p>
+            </div>
+          }
+        }
+      </div>
+      <div class="bg-surface border-line flex flex-wrap items-center gap-4 border-t px-6.5 py-3.5">
+        @if (s.reached_out_at) {
+          <span class="text-fg-muted text-[13px]">Reached out</span>
+          <button type="button" class="btn btn-outline" [disabled]="busy()" (click)="reachOut(s, false)">Undo</button>
+        } @else {
+          <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="reachOut(s, true)">Reach out</button>
+        }
+        <button type="button" class="btn btn-outline" [disabled]="busy()" (click)="skip(s)">
+          Skip <kbd class="text-fg-subtle font-mono text-[11px]">D</kbd>
+        </button>
+        @if (link(s.jobs_page); as url) {
+          <a class="text-[13px] hover:underline" [href]="url" target="_blank" rel="noopener">Jobs page</a>
+        }
+        @if (link(s.open_source); as url) {
+          <a class="text-[13px] hover:underline" [href]="url" target="_blank" rel="noopener">Open source</a>
+        }
+      </div>
+    </article>
+  </div>
+} @else {
+  <p class="text-fg-subtle text-[13px]">No startups yet. The scout writes them to <code class="font-mono text-[12.5px]">startups/</code> in the Job Search folder.</p>
+}

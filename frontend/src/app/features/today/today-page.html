@@ -1,0 +1,238 @@
+<div class="mx-auto flex max-w-6xl flex-wrap items-start gap-8 px-4 pt-6 pb-12 sm:px-9">
+  <section class="flex min-w-0 flex-[3_1_560px] flex-col gap-5">
+    @if (queue(); as q) {
+      @let b = q.board;
+      <header class="flex flex-col gap-2">
+        <span class="text-fg-subtle text-[12px] tabular-nums">{{ date() }}</span>
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="text-[28px] leading-tight font-semibold tracking-tight">Today</h1>
+          <button type="button" class="btn btn-outline ml-auto !min-h-8 !px-3 !py-1 text-[13px]" [disabled]="clearing()" (click)="clear()">
+            {{ clearing() ? 'Clearing…' : 'Clear old and automated' }}
+          </button>
+        </div>
+        <div class="text-fg-muted flex flex-wrap items-center gap-2 text-[13px]">
+          @if (synced(); as text) {
+            {{ text }}
+            <button type="button" class="btn btn-outline !min-h-7 !px-2.5 !py-0.5 text-[12.5px]" [disabled]="syncing()" (click)="sync()">
+              {{ syncing() ? 'Syncing…' : 'Sync now' }}
+            </button>
+          } @else {
+            Gmail not connected · <a routerLink="/settings" class="underline">Connect in Settings</a>
+          }
+        </div>
+        @if (syncNote()) {
+          <p class="text-fg-muted text-[12px]" role="status">
+            {{ syncNote() }} <a routerLink="/settings" class="underline">Open Settings</a>
+          </p>
+        }
+        @if (markFailed()) {
+          <p class="text-danger text-[12px]" role="alert">Could not save that. Try again.</p>
+        }
+        @for (e of q.errors; track e.source) {
+          <p class="text-danger text-[12px]" role="alert">Could not load {{ e.source }}: {{ e.message }}</p>
+        }
+      </header>
+
+      <!-- Start the day: the pace, the skills each on its own, and a posting found by hand. -->
+      <section class="card flex flex-wrap items-center gap-4 p-4" aria-label="Start the day">
+        <div class="flex flex-col gap-1.5">
+          <span class="text-fg-subtle text-[12px]">Applied today</span>
+          <div class="flex items-center gap-2.5">
+            <span class="text-[22px] font-semibold tabular-nums">{{ q.header.applied_today }}<span class="text-fg-subtle font-normal"> / {{ q.header.goal }}</span></span>
+            <span
+              class="bg-line h-1.5 w-20 overflow-hidden rounded-full"
+              role="progressbar"
+              aria-label="Applications today"
+              [attr.aria-valuenow]="applied()"
+              aria-valuemin="0"
+              [attr.aria-valuemax]="q.header.goal"
+            >
+              <span class="bg-fg-muted block h-full" [style.width.%]="(100 * applied()) / q.header.goal"></span>
+            </span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline" (click)="drawer.open()">
+          <app-icon name="sparkles" [size]="15" />
+          Check a posting
+        </button>
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          @for (skill of sweepSkills; track skill) {
+            <app-run-button [skill]="skill" />
+          }
+          <button type="button" class="btn btn-primary" [disabled]="sweeping()" (click)="sweep()">
+            {{ sweeping() ? 'Starting…' : 'Run all' }}
+          </button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="motion-title">
+        <header class="card-head flex-wrap !items-baseline">
+          <h2 id="motion-title" class="text-[18px] font-semibold tracking-tight">In motion</h2>
+          <span class="text-fg-subtle text-[12px]">interviews and replies from companies, last 14 days</span>
+        </header>
+        <div class="divide-line divide-y">
+          @for (m of b.motion; track m.key) {
+            <div class="flex items-center gap-3 px-4 py-2.5" [class.opacity-75]="m.old">
+              @if (m.route) {
+                <a class="flex min-w-0 flex-1 flex-col gap-0.5 hover:underline" [routerLink]="m.route" [queryParams]="m.query">
+                  <span class="truncate font-medium">{{ m.company }}@if (m.role) {<span class="text-fg-subtle font-normal"> · {{ m.role }}</span>}</span>
+                  <span class="text-fg-muted truncate text-[12.5px]">{{ m.note }}</span>
+                </a>
+              } @else {
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span class="truncate font-medium">{{ m.company }}@if (m.role) {<span class="text-fg-subtle font-normal"> · {{ m.role }}</span>}</span>
+                  <span class="text-fg-muted truncate text-[12.5px]">{{ m.note }}</span>
+                </div>
+              }
+              <span class="chip shrink-0 border-transparent font-medium" [class]="tones[m.tone]">{{ m.chip }}</span>
+              <button type="button" class="btn btn-ghost !min-h-8 shrink-0 !px-2 text-[12px]" [attr.aria-label]="'Dismiss ' + m.company" (click)="dismissKey(m.key)">Dismiss</button>
+            </div>
+          } @empty {
+            <p class="text-fg-subtle px-4 py-3 text-[13px]">Nothing in motion.</p>
+          }
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="waiting-title">
+        <header class="card-head flex-wrap !items-baseline">
+          <h2 id="waiting-title" class="text-[18px] font-semibold tracking-tight">Waiting on you</h2>
+          <span class="text-fg-subtle text-[12px]">email and LinkedIn that need a reply</span>
+          @if (b.messages.length) {
+            <span class="text-accent-fg ml-auto text-[12px] font-semibold tabular-nums">{{ b.messages.length }} open</span>
+          }
+        </header>
+        <div class="divide-line divide-y">
+          @for (r of b.messages; track r.key) {
+            @let shown = open() === r.key;
+            <div [class.bg-bg]="shown">
+              <div class="hover:bg-surface/60 flex items-center gap-3 px-4 transition-colors">
+                <button type="button" class="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left" [attr.aria-expanded]="shown" (click)="toggle(r)">
+                  <span class="size-1.5 shrink-0 rounded-full" [class]="r.old ? 'bg-line-strong' : 'bg-accent'" aria-hidden="true"></span>
+                  <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span class="truncate text-[14px] font-medium">{{ r.title }}</span>
+                    <span class="text-fg-subtle truncate text-[12.5px]">{{ r.context }}@if (r.stale) { · {{ from(r) }}}</span>
+                  </span>
+                  @if (r.old) {
+                    <span class="chip bg-warn-soft text-warn shrink-0 border-transparent">automated?</span>
+                  }
+                </button>
+                <button type="button" class="btn btn-ghost !min-h-8 shrink-0 !px-2 text-[12px]" [attr.aria-label]="'Dismiss ' + r.title" (click)="dismiss(r)">Dismiss</button>
+              </div>
+                @if (shown) {
+                  <div class="flex flex-col gap-3 px-4 pt-0.5 pb-4 sm:pl-9">
+                    @if (mail(); as m) {
+                      <div class="border-line bg-bg flex max-w-[680px] flex-col gap-1.5 rounded-lg border px-3.5 py-3">
+                        <span class="text-fg-subtle text-[11.5px]">
+                          {{ m.from_name || m.from_address }} · {{ when(m.received) }}
+                        </span>
+                        <p class="max-h-72 overflow-y-auto text-[13.5px] leading-relaxed whitespace-pre-wrap">{{ m.text || r.snippet || '(no text)' }}</p>
+                        @if (m.application_id) {
+                          <a class="link self-start text-[12.5px]" [routerLink]="['/applications', m.application_id]">Open application</a>
+                        }
+                      </div>
+                      @if (draft().reply) {
+                        <div class="border-line-strong flex flex-col gap-1.5 border-l-2 py-0.5 pl-3.5">
+                          <span class="text-fg-subtle text-[11px]">DRAFT · <code class="font-mono">/answer-writer</code> · your voice</span>
+                          <p class="max-w-[620px] text-[14px] leading-relaxed whitespace-pre-wrap">{{ draft().reply }}</p>
+                        </div>
+                      }
+                      <div class="relative flex flex-wrap items-center gap-2">
+                        @if (draft().reply) {
+                          <button type="button" class="btn btn-primary !min-h-8 !py-1" (click)="sendReply(m)">
+                            {{ m.kind === 'linkedin_message' ? (m.linkedin_url ? 'Copy and open LinkedIn' : 'Copy reply') : 'Open in Gmail' }}
+                          </button>
+                        }
+                        <div data-draft>
+                          <button type="button" class="btn btn-outline !min-h-8 !py-1" [attr.aria-expanded]="chatOpen()" (click)="edit($any($event.currentTarget))">
+                            {{ draft().reply ? 'Edit' : 'Draft reply' }}
+                          </button>
+                          @if (chatMounted()) {
+                            <app-draft-chat
+                              [class.hidden]="!chatOpen()"
+                              [mail]="m"
+                              [open]="chatOpen()"
+                              (changed)="changed($event)"
+                              (closed)="chatOpen.set(false)"
+                            />
+                          }
+                        </div>
+                        @if (draft().reply) {
+                          <button type="button" class="btn btn-outline !min-h-8 !py-1" data-draft (click)="redraft(m)">Redraft</button>
+                        }
+                        @if (m.kind === 'linkedin_message' && m.draft_used_at) {
+                          <button type="button" class="btn btn-ghost !min-h-8 !py-1" (click)="markSent(m)">Mark sent</button>
+                        }
+                        <span class="text-fg-subtle ml-1.5 text-[12px]">You send it. Hired never sends for you.</span>
+                      </div>
+                    } @else {
+                      <p class="text-fg-subtle text-[13px]" role="status">Loading…</p>
+                    }
+                  </div>
+                }
+            </div>
+          } @empty {
+            <p class="text-fg-subtle px-4 py-3 text-[13px]">Nothing waiting on you.</p>
+          }
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="oss-title">
+        <header class="card-head flex-wrap !items-baseline">
+          <h2 id="oss-title" class="text-[18px] font-semibold tracking-tight">Open source</h2>
+          <span class="text-fg-subtle text-[12px]">one row per pull request</span>
+        </header>
+        <div class="divide-line divide-y">
+          @for (p of b.oss; track p.key) {
+            <div class="flex items-center gap-3 px-4 py-2.5" [class.opacity-75]="p.old">
+              <a class="flex min-w-0 flex-1 flex-col gap-0.5 hover:underline" [href]="p.url" target="_blank" rel="noopener">
+                <span class="truncate font-medium"><code class="text-fg-muted font-mono text-[12.5px]">{{ p.ref }}</code> {{ p.title }}</span>
+                <span class="text-fg-subtle truncate text-[12.5px]">{{ p.note }}</span>
+              </a>
+              <span class="chip shrink-0 border-transparent font-medium" [class]="tones[p.tone]">{{ p.chip }}</span>
+              <button type="button" class="btn btn-ghost !min-h-8 shrink-0 !px-2 text-[12px]" [attr.aria-label]="'Dismiss ' + p.ref" (click)="dismissKey(p.key)">Dismiss</button>
+            </div>
+          } @empty {
+            <p class="text-fg-subtle px-4 py-3 text-[13px]">No open pull requests.</p>
+          }
+        </div>
+      </section>
+    } @else if (failed()) {
+      <p class="text-danger text-[13px]" role="alert">Could not load Today. <button type="button" class="underline" (click)="load()">Try again</button></p>
+    }
+  </section>
+
+  <aside class="flex min-w-0 flex-[1_1_260px] flex-col gap-5.5 pt-1">
+    <section class="flex flex-col gap-2.5">
+      <h2 class="text-[16px] font-semibold">This week</h2>
+      @for (w of queue()?.week; track w.date + w.what) {
+        <div class="flex items-start gap-3">
+          <div class="bg-raised border-line shadow-card flex w-10 flex-none flex-col items-center rounded-lg border py-1">
+            <span class="text-fg-subtle font-mono text-[10px]">{{ w.dow }}</span>
+            <span class="text-[15px] font-semibold tabular-nums">{{ w.day }}</span>
+          </div>
+          <div class="flex min-w-0 flex-col gap-0.5 pt-[3px]">
+            <span class="text-[13.5px] font-medium">{{ w.what }}</span>
+            <span class="text-fg-subtle text-[12px]">{{ w.note }}</span>
+          </div>
+        </div>
+      } @empty {
+        <p class="text-fg-subtle text-[12.5px]">Nothing scheduled</p>
+      }
+    </section>
+    <section class="border-line flex flex-col gap-1.5 border-t pt-4.5" aria-labelledby="backlog-title">
+      <h2 id="backlog-title" class="text-[16px] font-semibold">Backlog</h2>
+      <p class="text-fg-subtle mb-1 text-[12px]">Counts only. Each opens its own page.</p>
+      @for (item of queue()?.board?.backlog; track item.label) {
+        <a class="bg-surface hover:bg-line/60 flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors" [routerLink]="item.route">
+          <span class="min-w-6 font-semibold tabular-nums">{{ item.count }}</span>
+          <span class="flex-1 text-[13px]">{{ item.label }}</span>
+          <span class="text-[11.5px]" [class]="item.note.includes('overdue') ? 'text-accent-fg' : 'text-fg-subtle'">{{ item.note }}</span>
+        </a>
+      } @empty {
+        <p class="text-fg-subtle text-[12.5px]">Nothing waiting.</p>
+      }
+    </section>
+  </aside>
+</div>
+
+<app-posting-drawer #drawer />

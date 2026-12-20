@@ -1,0 +1,477 @@
+{
+  "95": {
+    "company": "Pulsefit",
+    "outreach": [
+      {
+        "id": "398b49e3",
+        "name": "Owen Park",
+        "title": "Co-Founder",
+        "channel": "linkedin",
+        "link": "https://www.linkedin.com/in/example-owen-park/",
+        "status": "sent",
+        "follow_up_on": "2026-12-21",
+        "notes": "Invented note: Owen works at Pulsefit. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Owen, I applied for the engineering role at Pulsefit and would like to connect.",
+            "sent_at": "2026-12-14",
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Owen. I applied for the role at Pulsefit and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-12-15T03:37:20.675923+00:00"
+      }
+    ]
+  },
+  "115": {
+    "company": "Wavelet Labs",
+    "outreach": [
+      {
+        "id": "80219e9d",
+        "title": "COO and co-founder",
+        "channel": "linkedin",
+        "link": "",
+        "status": "sent",
+        "follow_up_on": "2026-12-07",
+        "notes": "Invented note: Lena works at Wavelet Labs. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Lena, I applied for the engineering role at Wavelet Labs and would like to connect.",
+            "sent_at": "2026-11-30",
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Lena. I applied for the role at Wavelet Labs and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Lena Brooks"
+      }
+    ]
+  },
+  "116": {
+    "company": "Harbor Stays",
+    "outreach": [
+      {
+        "id": "cebdb82a",
+        "title": "Co-founder / CEO (current role unverified)",
+        "channel": "linkedin",
+        "link": "",
+        "status": "drafted",
+        "follow_up_on": "2026-12-07",
+        "notes": "Invented note: Tomas works at Harbor Stays. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Tomas, I applied for the engineering role at Harbor Stays and would like to connect.",
+            "sent_at": null,
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Tomas. I applied for the role at Harbor Stays and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Tomas Reyes"
+      }
+    ]
+  },
+  "128": {
+    "company": "Northwind Collective",
+    "outreach": [
+      {
+        "id": "db1474ff",
+        "title": "CTO (single source, check on LinkedIn)",
+        "channel": "linkedin",
+        "link": "https://www.linkedin.com/in/example-nadia-hale",
+        "status": "sent",
+        "follow_up_on": "2026-12-07",
+        "notes": "",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Nadia, I applied for the engineering role at Northwind Collective and would like to connect.",
+            "sent_at": "2026-11-30",
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Nadia. I applied for the role at Northwind Collective and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Nadia Hale"
+      }
+    ]
+  },
+  "131": {
+    "company": "Trailhead Tours",
+    "outreach": [
+      {
+        "id": "82702fa9",
+        "name": "Talent Desk",
+        "title": "Trailhead Tours recruiting",
+        "channel": "email",
+        "link": "",
+        "status": "sent",
+        "follow_up_on": "2026-12-20",
+        "notes": "Invented note: Talent works at Trailhead Tours. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "follow_up",
+            "text": "Hello, following up on my application to Trailhead Tours. Happy to answer any questions.",
+            "sent_at": "2026-12-13",
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-12-13T21:22:30.232312+00:00"
+      }
+    ]
+  },
+  "140": {
+    "company": "Fidelity Forge",
+    "outreach": [
+      {
+        "id": "60924ab5",
+        "title": "Co-founder / CTO",
+        "channel": "linkedin",
+        "link": "https://www.linkedin.com/in/example-renee-laborde",
+        "status": "drafted",
+        "follow_up_on": "2026-12-07",
+        "notes": "Invented note: Renée works at Fidelity Forge. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Renée, I applied for the engineering role at Fidelity Forge and would like to connect.",
+            "sent_at": null,
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Renée. I applied for the role at Fidelity Forge and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Renée Laborde"
+      }
+    ]
+  },
+  "142": {
+    "company": "Dealhound",
+    "outreach": [
+      {
+        "id": "47671be3",
+        "title": "Founder / CEO",
+        "channel": "email",
+        "link": "grant@dealhound.example",
+        "status": "sent",
+        "follow_up_on": "2026-12-07",
+        "notes": "Invented note: Grant works at Dealhound. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "email",
+            "text": "Hi Grant, I applied for the developer role at Dealhound and wanted to introduce myself. My portfolio is at example.com.",
+            "sent_at": "2026-11-30",
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Grant Ellis"
+      }
+    ]
+  },
+  "143": {
+    "company": "Quanta Wealth",
+    "outreach": [
+      {
+        "id": "da8b36ad",
+        "title": "Co-founder / Head of Engineering",
+        "channel": "linkedin",
+        "link": "",
+        "status": "accepted",
+        "follow_up_on": "2026-12-07",
+        "notes": "Invented note: Ivy works at Quanta Wealth. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Ivy, I applied for the engineering role at Quanta Wealth and would like to connect.",
+            "sent_at": "2026-11-30",
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Ivy. I applied for the role at Quanta Wealth and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Ivy Sutton"
+      }
+    ]
+  },
+  "170": {
+    "company": "Clinicly",
+    "outreach": [
+      {
+        "id": "c6a63c14",
+        "title": "Co-founder (title unverified)",
+        "channel": "linkedin",
+        "link": "",
+        "status": "sent",
+        "follow_up_on": "2026-12-15",
+        "notes": "Invented note: Sami works at Clinicly. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Sami, I applied for the engineering role at Clinicly and would like to connect.",
+            "sent_at": "2026-12-08",
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Sami. I applied for the role at Clinicly and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Sami Haddad"
+      }
+    ]
+  },
+  "174": {
+    "company": "Fleetwise",
+    "outreach": [
+      {
+        "id": "a18a6a33",
+        "title": "VP Engineering",
+        "channel": "linkedin",
+        "link": "",
+        "status": "sent",
+        "follow_up_on": "2026-12-07",
+        "notes": "Invented note: Paul works at Fleetwise. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Paul. I applied for the role at Fleetwise and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": "2026-11-30",
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Paul Moreno"
+      }
+    ]
+  },
+  "175": {
+    "company": "Pitchwell",
+    "outreach": [
+      {
+        "id": "31b1060b",
+        "title": "Founder",
+        "channel": "linkedin",
+        "link": "",
+        "status": "sent",
+        "follow_up_on": "2026-12-07",
+        "notes": "Invented note: Dario works at Pitchwell. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Dario. I applied for the role at Pitchwell and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": "2026-11-30",
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Dario Conti"
+      }
+    ]
+  },
+  "181": {
+    "company": "Clearpath Energy",
+    "outreach": [
+      {
+        "id": "c93a4db9",
+        "name": "Ethan Cole",
+        "title": "Founder",
+        "channel": "linkedin",
+        "link": "",
+        "status": "sent",
+        "follow_up_on": "2026-12-19",
+        "notes": "Invented note: Ethan works at Clearpath Energy. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Ethan, I applied for the engineering role at Clearpath Energy and would like to connect.",
+            "sent_at": null,
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Ethan. I applied for the role at Clearpath Energy and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-12-13T04:37:46.777706+00:00"
+      }
+    ]
+  },
+  "185": {
+    "company": "Listwork",
+    "outreach": [
+      {
+        "id": "3adce244",
+        "name": "Leo Tran",
+        "title": "Co-founder and CEO",
+        "channel": "linkedin",
+        "link": "",
+        "status": "sent",
+        "follow_up_on": "2026-12-19",
+        "notes": "Invented note: Leo works at Listwork. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Leo, I applied for the engineering role at Listwork and would like to connect.",
+            "sent_at": null,
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Leo. I applied for the role at Listwork and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": "2026-12-12",
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-12-13T04:54:07.094110+00:00"
+      }
+    ]
+  },
+  "187": {
+    "company": "Kinda Health",
+    "outreach": [
+      {
+        "id": "4682540d",
+        "title": "CEO and co-founder",
+        "channel": "linkedin",
+        "link": "https://www.linkedin.com/in/example-omar-siddiq/",
+        "status": "drafted",
+        "follow_up_on": null,
+        "notes": "Invented note: Omar works at Kinda Health. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Omar, I applied for the engineering role at Kinda Health and would like to connect.",
+            "sent_at": null,
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Omar. I applied for the role at Kinda Health and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Omar Siddiq"
+      },
+      {
+        "id": "cfc1711b",
+        "title": "Co-founder (CTO unverified)",
+        "channel": "linkedin",
+        "link": "https://www.linkedin.com/in/example-mei-lin/",
+        "status": "accepted",
+        "follow_up_on": null,
+        "notes": "Invented note: Mei works at Kinda Health. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Mei, I applied for the engineering role at Kinda Health and would like to connect.",
+            "sent_at": "2026-12-07",
+            "from_them": false
+          },
+          {
+            "kind": "message",
+            "text": "Thanks for connecting, Mei. I applied for the role at Kinda Health and wanted to say hello directly. Happy to share more about my work.",
+            "sent_at": null,
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Mei Lin"
+      }
+    ]
+  },
+  "188": {
+    "company": "Ironbridge Engineering",
+    "outreach": [
+      {
+        "id": "dd20d1dc",
+        "title": "HN poster at Ironbridge Engineering",
+        "channel": "linkedin",
+        "link": "",
+        "status": "sent",
+        "follow_up_on": "2026-12-14",
+        "notes": "Invented note: Hao works at Ironbridge Engineering. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "connection_note",
+            "text": "Hi Hao, I applied for the engineering role at Ironbridge Engineering and would like to connect.",
+            "sent_at": "2026-12-07",
+            "from_them": false
+          }
+        ],
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "name": "Hao Wen"
+      }
+    ]
+  },
+  "189": {
+    "company": "Brightgrid Systems",
+    "outreach": [
+      {
+        "id": "v1c70001",
+        "name": "Julien Moreau",
+        "title": "Job poster (title unverified)",
+        "channel": "linkedin",
+        "link": "https://www.linkedin.com/jobs/view/1000000001",
+        "status": "sent",
+        "follow_up_on": "2026-12-15",
+        "notes": "Invented note: Julien works at Brightgrid Systems. Same city, small team. Send the longer message once they accept.",
+        "messages": [
+          {
+            "kind": "message",
+            "from_them": false,
+            "sent_at": null,
+            "text": "Thanks for connecting, Julien. I applied for the role at Brightgrid Systems and wanted to say hello directly. Happy to share more about my work."
+          },
+          {
+            "kind": "connection_note",
+            "from_them": false,
+            "sent_at": "2026-12-08",
+            "text": "Hi Julien, I applied for the engineering role at Brightgrid Systems and would like to connect."
+          }
+        ],
+        "created_at": "2026-12-09T00:00:00+00:00"
+      }
+    ]
+  }
+}

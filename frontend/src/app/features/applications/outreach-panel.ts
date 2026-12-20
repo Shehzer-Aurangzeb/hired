@@ -1,43 +1,35 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Observable } from 'rxjs';
 
-import { ApplicationsService } from '../../core/applications.service';
 import {
   Application,
-  Contact,
+  MESSAGE_KINDS,
   MessageKind,
   OutreachChannel,
   OutreachMessage,
-  OutreachStatus,
 } from '../../core/models';
+import { PeopleService, Person, PersonIn } from '../../core/people.service';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 
-export const OUTREACH_STATUSES: { key: OutreachStatus; label: string }[] = [
-  { key: 'drafted', label: 'Drafted' },
-  { key: 'sent', label: 'Sent' },
-  { key: 'accepted', label: 'Accepted' },
-  { key: 'replied', label: 'Replied' },
-  { key: 'no_reply', label: 'No reply' },
-  { key: 'closed', label: 'Closed' },
-];
-
-export const MESSAGE_KINDS: { key: MessageKind; label: string }[] = [
-  { key: 'connection_note', label: 'Connection note' },
-  { key: 'message', label: 'Message' },
-  { key: 'email', label: 'Email' },
-  { key: 'follow_up', label: 'Follow-up' },
-  { key: 'reply', label: 'Their reply' },
-];
-
 const today = () => new Date().toISOString().slice(0, 10);
 
-interface NewContact {
+/** The person's dates, oldest step first, as the panel shows them (read-only). */
+const STEPS: { key: keyof Person; label: string }[] = [
+  { key: 'sent_on', label: 'Sent' },
+  { key: 'accepted_on', label: 'Accepted' },
+  { key: 'messaged_on', label: 'Longer message' },
+  { key: 'followed_up_on', label: 'Followed up' },
+  { key: 'replied_on', label: 'Replied' },
+  { key: 'stopped_on', label: 'Stopped' },
+];
+
+interface NewPerson {
   name: string;
   title: string;
   channel: OutreachChannel;
   link: string;
-  status: OutreachStatus;
-  follow_up_on: string;
+  follow_up_due: string;
   notes: string;
 }
 
@@ -48,18 +40,33 @@ interface Composer {
   sent_at: string;
 }
 
-const blankContact = (): NewContact => ({
+const blankPerson = (): NewPerson => ({
   name: '',
   title: '',
   channel: 'linkedin',
   link: '',
-  status: 'drafted',
-  follow_up_on: '',
+  follow_up_due: '',
   notes: '',
 });
 
 const blankComposer = (): Composer => ({ kind: 'message', text: '', sent_at: '' });
 
+/** What the panel writes back: the person's own fields, never their dates. */
+const own = (p: Person): PersonIn => ({
+  name: p.name,
+  title: p.title,
+  channel: p.channel,
+  link: p.link,
+  notes: p.notes,
+  follow_up_due: p.follow_up_due,
+  messages: p.messages,
+});
+
+/**
+ * An application's people, from the person table (backend/app/outreach.py), so
+ * a person added here shows on Outreach and the reverse. Dates move only by
+ * Sent and Stop, as on the Outreach page.
+ */
 @Component({
   selector: 'app-outreach-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,33 +74,63 @@ const blankComposer = (): Composer => ({ kind: 'message', text: '', sent_at: '' 
   templateUrl: './outreach-panel.html',
 })
 export class OutreachPanel {
-  private readonly api = inject(ApplicationsService);
+  private readonly api = inject(PeopleService);
   private readonly toast = inject(ToastService);
 
   readonly application = input.required<Application>();
-  readonly updated = output<Application>();
 
-  readonly statuses = OUTREACH_STATUSES;
   readonly kinds = MESSAGE_KINDS;
+  readonly steps = STEPS;
 
-  readonly contacts = computed(() => this.application().outreach ?? []);
+  readonly contacts = signal<Person[]>([]);
+  readonly loadFailed = signal(false);
   readonly busy = signal(false);
+  readonly stepFailed = signal(false);
 
   /** The add-a-person form: closed, or open with a first message optional. */
   readonly adding = signal(false);
-  readonly form = signal<NewContact>(blankContact());
+  readonly form = signal<NewPerson>(blankPerson());
   readonly first = signal<Composer>(blankComposer());
 
   /** Which person's details are being edited, and which one is writing a message. */
-  readonly editingId = signal<string | null>(null);
-  readonly editForm = signal<NewContact>(blankContact());
-  readonly composingId = signal<string | null>(null);
+  readonly editingId = signal<number | null>(null);
+  readonly editForm = signal<NewPerson>(blankPerson());
+  readonly composingId = signal<number | null>(null);
   readonly composer = signal<Composer>(blankComposer());
   readonly copied = signal<string | null>(null);
   /** Long messages show three lines until opened. */
   readonly opened = signal<ReadonlySet<string>>(new Set());
 
-  readonly sentCount = computed(() => this.contacts().filter((c) => c.status !== 'drafted').length);
+  /** Reload only when the posting changes, not when its other cards save. */
+  private readonly applicationId = computed(() => this.application().id);
+
+  constructor() {
+    effect(() => this.load(this.applicationId()));
+  }
+
+  private load(id: number): void {
+    this.adding.set(false);
+    this.editingId.set(null);
+    this.composingId.set(null);
+    this.api.forApplication(id).subscribe({
+      next: (people) => {
+        if (id !== this.applicationId()) return; // a slow answer for the posting just left
+        this.contacts.set(people);
+        this.loadFailed.set(false);
+      },
+      error: () => this.loadFailed.set(true),
+    });
+  }
+
+  /** The dates this person has, in step order. */
+  dates(p: Person): { label: string; on: string }[] {
+    return STEPS.filter((s) => p[s.key]).map((s) => ({ label: s.label, on: p[s.key] as string }));
+  }
+
+  /** Nothing is left to send once they are stopped, replied or followed up (people.record_sent). */
+  canSend(p: Person): boolean {
+    return !p.stopped_on && !p.replied_on && !p.followed_up_on;
+  }
 
   initials(name: string): string {
     return name
@@ -104,10 +141,6 @@ export class OutreachPanel {
       .join('');
   }
 
-  statusLabel(key: OutreachStatus): string {
-    return OUTREACH_STATUSES.find((s) => s.key === key)?.label ?? key;
-  }
-
   kindLabel(key: MessageKind): string {
     return MESSAGE_KINDS.find((k) => k.key === key)?.label ?? key;
   }
@@ -115,7 +148,7 @@ export class OutreachPanel {
   /** One colour per kind of message, so a timeline reads at a glance. */
   kindTone(m: OutreachMessage): { text: string; box: string; dot: string } {
     if (m.from_them) {
-      return { text: 'text-accent', box: 'border-accent/40 bg-accent-soft/50', dot: 'bg-accent' };
+      return { text: 'text-ok', box: 'border-ok/40 bg-ok-soft/50', dot: 'bg-ok' };
     }
     switch (m.kind) {
       case 'connection_note':
@@ -125,35 +158,32 @@ export class OutreachPanel {
       case 'follow_up':
         return { text: 'text-warn', box: 'border-warn/30 bg-warn-soft/40', dot: 'bg-warn' };
       case 'reply':
-        return { text: 'text-accent', box: 'border-accent/40 bg-accent-soft/50', dot: 'bg-accent' };
+        return { text: 'text-ok', box: 'border-ok/40 bg-ok-soft/50', dot: 'bg-ok' };
       default:
-        return { text: 'text-royal', box: 'border-royal/30 bg-royal-soft/40', dot: 'bg-royal' };
+        return { text: 'text-fg-muted', box: 'border-line bg-surface/60', dot: 'bg-fg-subtle' };
     }
   }
 
   /** Classes for the status chip: green once they engage, grey when it is over. */
-  tone(status: OutreachStatus): string {
+  tone(status: Person['status']): string {
     switch (status) {
       case 'replied':
-        return 'border-accent bg-accent-soft text-accent';
+        return 'border-ok bg-ok-soft text-ok';
       case 'accepted':
+      case 'messaged':
         return 'border-info bg-info-soft text-info';
       case 'sent':
+      case 'followed_up':
         return 'border-line-strong bg-surface text-fg';
-      case 'drafted':
+      case 'not_sent':
         return 'border-warn/50 bg-warn-soft text-warn';
       default:
         return 'border-line text-fg-subtle';
     }
   }
 
-  /** A follow-up is due once its date arrives and nobody has answered. */
-  due(c: Contact): boolean {
-    return !!c.follow_up_on && (c.status === 'sent' || c.status === 'accepted') && c.follow_up_on <= today();
-  }
-
   /** Oldest first, still-drafts last, with each message's index in the stored list. */
-  timeline(c: Contact): { m: OutreachMessage; i: number }[] {
+  timeline(c: Person): { m: OutreachMessage; i: number }[] {
     return c.messages
       .map((m, i) => ({ m, i }))
       .sort((a, b) => {
@@ -192,12 +222,12 @@ export class OutreachPanel {
   // ---------- add a person ----------
 
   open(): void {
-    this.form.set(blankContact());
+    this.form.set(blankPerson());
     this.first.set(blankComposer());
     this.adding.set(true);
   }
 
-  setForm(key: keyof NewContact, value: string): void {
+  setForm(key: keyof NewPerson, value: string): void {
     this.form.update((f) => ({ ...f, [key]: value }));
   }
 
@@ -215,101 +245,96 @@ export class OutreachPanel {
     const messages: OutreachMessage[] = first.text.trim()
       ? [{ kind: first.kind, text: first.text.trim(), sent_at: first.sent_at || null, from_them: first.kind === 'reply' }]
       : [];
-    // A message with a sent date means it went out, whatever the status says.
-    const status = f.status === 'drafted' && messages.some((m) => m.sent_at) ? 'sent' : f.status;
     this.busy.set(true);
-    this.api
-      .addContact(this.application().id, {
-        name: f.name.trim(),
-        title: f.title.trim(),
-        channel: f.channel,
-        link: f.link.trim(),
-        status,
-        follow_up_on: f.follow_up_on || null,
-        notes: f.notes.trim(),
-        messages,
-      })
-      .subscribe({
-        next: (contact) => {
-          this.commit([...this.contacts(), contact]);
-          this.adding.set(false);
-          this.busy.set(false);
-          this.toast.ok(`${contact.name} added.`);
-        },
-        error: () => this.busy.set(false),
-      });
+    this.api.add(this.application().id, { ...this.fields(f), messages }).subscribe({
+      next: (person) => {
+        this.contacts.update((list) => [...list, person]);
+        this.adding.set(false);
+        this.busy.set(false);
+        this.toast.ok(`${person.name} added.`);
+      },
+      error: () => this.busy.set(false),
+    });
   }
 
   // ---------- change one person ----------
 
-  setStatus(c: Contact, status: OutreachStatus): void {
-    if (c.status !== status) {
-      this.save({ ...c, status });
-    }
-  }
-
-  setFollowUp(c: Contact, value: string): void {
+  setFollowUp(c: Person, value: string): void {
     const next = value || null;
-    if (next !== c.follow_up_on) {
-      this.save({ ...c, follow_up_on: next });
+    if (next !== c.follow_up_due) {
+      this.save(c, { follow_up_due: next });
     }
   }
 
-  startEdit(c: Contact): void {
+  startEdit(c: Person): void {
     this.editForm.set({
       name: c.name,
       title: c.title,
       channel: c.channel,
       link: c.link,
-      status: c.status,
-      follow_up_on: c.follow_up_on ?? '',
+      follow_up_due: c.follow_up_due ?? '',
       notes: c.notes,
     });
     this.editingId.set(c.id);
   }
 
-  setEdit(key: keyof NewContact, value: string): void {
+  setEdit(key: keyof NewPerson, value: string): void {
     this.editForm.update((f) => ({ ...f, [key]: value }));
   }
 
-  saveEdit(c: Contact): void {
+  saveEdit(c: Person): void {
     const f = this.editForm();
     if (!f.name.trim()) {
       this.toast.error('A person needs a name.');
       return;
     }
-    this.save(
-      {
-        ...c,
-        name: f.name.trim(),
-        title: f.title.trim(),
-        channel: f.channel,
-        link: f.link.trim(),
-        status: f.status,
-        follow_up_on: f.follow_up_on || null,
-        notes: f.notes.trim(),
-      },
-      () => this.editingId.set(null),
-    );
+    this.save(c, this.fields(f), () => this.editingId.set(null));
   }
 
-  remove(c: Contact): void {
+  remove(c: Person): void {
     if (!confirm(`Remove ${c.name} and the messages kept for them?`)) {
       return;
     }
     this.busy.set(true);
-    this.api.deleteContact(this.application().id, c.id).subscribe({
+    this.api.remove(c.id).subscribe({
       next: () => {
-        this.commit(this.contacts().filter((x) => x.id !== c.id));
+        this.contacts.update((list) => list.filter((x) => x.id !== c.id));
         this.busy.set(false);
       },
       error: () => this.busy.set(false),
     });
   }
 
+  // ---------- Sent and Stop (as on the Outreach page) ----------
+
+  sent(c: Person): void {
+    this.step(this.api.sent(c.id));
+  }
+
+  stop(c: Person): void {
+    // Nothing un-stops a person, so a misclick next to Sent is asked about.
+    if (confirm(`Stop outreach to ${c.name}? They won't come back to Due.`)) this.step(this.api.stop(c.id));
+  }
+
+  private step(call: Observable<Person>): void {
+    // Blocks a second click (a second step) and any save, which would write back the old follow-up date.
+    this.busy.set(true);
+    this.stepFailed.set(false);
+    call.subscribe({
+      next: (saved) => {
+        this.busy.set(false);
+        this.replace(saved);
+      },
+      error: () => {
+        this.busy.set(false);
+        this.stepFailed.set(true);
+      },
+    });
+  }
+
   // ---------- messages ----------
 
-  compose(c: Contact): void {
+  compose(c: Person): void {
     this.composer.set(blankComposer());
     this.composingId.set(c.id);
   }
@@ -318,7 +343,7 @@ export class OutreachPanel {
     this.composer.update((f) => ({ ...f, [key]: value }));
   }
 
-  addMessage(c: Contact): void {
+  addMessage(c: Person): void {
     const f = this.composer();
     if (!f.text.trim()) {
       return;
@@ -329,18 +354,15 @@ export class OutreachPanel {
       sent_at: f.sent_at || null,
       from_them: f.kind === 'reply',
     };
-    const status: OutreachStatus =
-      f.kind === 'reply' ? 'replied' : c.status === 'drafted' && message.sent_at ? 'sent' : c.status;
-    this.save({ ...c, status, messages: [...c.messages, message] }, () => this.composingId.set(null));
+    this.save(c, { messages: [...c.messages, message] }, () => this.composingId.set(null));
   }
 
-  markSent(c: Contact, index: number): void {
-    const messages = c.messages.map((m, i) => (i === index ? { ...m, sent_at: today() } : m));
-    this.save({ ...c, status: c.status === 'drafted' ? 'sent' : c.status, messages });
+  markSent(c: Person, index: number): void {
+    this.save(c, { messages: c.messages.map((m, i) => (i === index ? { ...m, sent_at: today() } : m)) });
   }
 
-  removeMessage(c: Contact, index: number): void {
-    this.save({ ...c, messages: c.messages.filter((_, i) => i !== index) });
+  removeMessage(c: Person, index: number): void {
+    this.save(c, { messages: c.messages.filter((_, i) => i !== index) });
   }
 
   copy(key: string, text: string): void {
@@ -353,11 +375,22 @@ export class OutreachPanel {
     );
   }
 
-  private save(next: Contact, done?: () => void): void {
+  private fields(f: NewPerson): Omit<PersonIn, 'messages'> {
+    return {
+      name: f.name.trim(),
+      title: f.title.trim(),
+      channel: f.channel,
+      link: f.link.trim(),
+      follow_up_due: f.follow_up_due || null,
+      notes: f.notes.trim(),
+    };
+  }
+
+  private save(c: Person, change: Partial<PersonIn>, done?: () => void): void {
     this.busy.set(true);
-    this.api.saveContact(this.application().id, next).subscribe({
+    this.api.save(c.id, { ...own(c), ...change }).subscribe({
       next: (saved) => {
-        this.commit(this.contacts().map((c) => (c.id === saved.id ? saved : c)));
+        this.replace(saved);
         this.busy.set(false);
         done?.();
       },
@@ -365,7 +398,7 @@ export class OutreachPanel {
     });
   }
 
-  private commit(outreach: Contact[]): void {
-    this.updated.emit({ ...this.application(), outreach });
+  private replace(saved: Person): void {
+    this.contacts.update((list) => list.map((x) => (x.id === saved.id ? saved : x)));
   }
 }

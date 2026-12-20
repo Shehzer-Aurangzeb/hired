@@ -140,10 +140,13 @@
         <span title="The selector's judgement of the match when this was generated.">
           <span class="text-fg-muted text-[12px] tracking-wide uppercase">Fit</span>
           <b class="tabular ml-1.5 text-[20px] leading-none" [class]="scoreTone(application.fit_score)">{{ application.fit_score }}<span class="text-fg-subtle text-[13px] font-medium">/10</span></b>
+          @if (application.fit_json.unpaid) {
+            <span class="bg-danger-soft text-danger ml-2 rounded-[5px] px-2 py-0.5 align-[3px] text-[12px] font-semibold">Unpaid</span>
+          }
         </span>
         <span title="Required skills from the posting that a bullet on the page named.">
           <span class="text-fg-muted text-[12px] tracking-wide uppercase">Requirements backed</span>
-          <b class="tabular ml-1.5 text-[20px] leading-none" [class]="backed().hit === backed().total ? 'text-accent' : 'text-warn'">{{ backed().hit }}<span class="text-fg-subtle text-[13px] font-medium">/{{ backed().total }}</span></b>
+          <b class="tabular ml-1.5 text-[20px] leading-none" [class]="backed().hit === backed().total ? 'text-ok' : 'text-warn'">{{ backed().hit }}<span class="text-fg-subtle text-[13px] font-medium">/{{ backed().total }}</span></b>
         </span>
         <span>
           <span class="text-fg-muted text-[12px] tracking-wide uppercase">Bullets sent</span>
@@ -182,7 +185,7 @@
     <!-- What matters after applying: the posting's facts and the people messaged, side by side. -->
     <div class="mb-3 grid gap-3 lg:grid-cols-5 lg:items-start">
       <app-posting-info class="block lg:col-span-3" [application]="application" (updated)="adopt($event)" />
-      <app-outreach-panel class="block lg:col-span-2" [application]="application" (updated)="adopt($event)" />
+      <app-outreach-panel class="block lg:col-span-2" [application]="application" />
     </div>
 
     <!-- Heavy, rarely-needed-at-once material: one panel at a time, so the page stays short. -->
@@ -270,7 +273,7 @@
                 unrecorded()
                   ? 'bg-surface text-fg-subtle'
                   : backed().hit === backed().total
-                    ? 'bg-accent-soft text-accent'
+                    ? 'bg-ok-soft text-ok'
                     : 'bg-warn-soft text-warn'
               "
             >
@@ -291,8 +294,8 @@
                       ? 'bg-surface text-fg-muted'
                       : item.evidenced
                         ? item.byMeaning
-                          ? 'border-accent/50 border-dashed bg-accent-soft text-accent'
-                          : 'border-accent/50 bg-accent-soft text-accent'
+                          ? 'border-ok/50 border-dashed bg-ok-soft text-ok'
+                          : 'border-ok/50 bg-ok-soft text-ok'
                         : item.required
                           ? 'border-danger/50 bg-danger-soft text-danger'
                           : 'bg-surface text-fg-subtle'
@@ -341,7 +344,7 @@
               <ul class="mt-2.5 flex flex-col gap-1">
                 @for (item of application.fit_json.met; track item.requirement) {
                   <li class="text-[12px]">
-                    <app-icon name="check" [size]="12" class="text-accent mr-1 align-[-1px]" />
+                    <app-icon name="check" [size]="12" class="text-ok mr-1 align-[-1px]" />
                     <span class="font-medium">{{ item.requirement }}</span>
                     <span class="text-fg-subtle">
                       · <span class="mono" title="Line in your master profile">L{{ item.line }}</span>
@@ -393,6 +396,7 @@
       }
       @case ('email') {
         <div id="panel-email" role="tabpanel" aria-labelledby="tab-email">
+    <app-conversation [application]="application" [saving]="saving()" (rejected)="setStatus('rejected')" />
     <!-- What the form wants, when it wants text rather than a file. -->
     <section class="card overflow-hidden">
       <header class="card-head">

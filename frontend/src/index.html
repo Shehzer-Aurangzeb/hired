@@ -5,12 +5,19 @@
   <title>hired</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <!-- Apply a forced theme before first paint. Same key as core/theme.service.ts. -->
+  <script>
+    try {
+      var t = localStorage.getItem('hired.theme');
+      if (t === 'light' || t === 'dark') document.documentElement.classList.add(t);
+    } catch (e) {}
+  </script>
   <meta name="description" content="Turn a pasted job description into a tailored one-page CV, generated from a master profile with per-project claim constraints.">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 </head>
 <body>
   <app-root></app-root>

@@ -15,7 +15,7 @@ import difflib
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, Literal, TypeVar
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
@@ -181,10 +181,18 @@ class FitAnswer(BaseModel):
     role: str = ""
     location: str = ""
     work_mode: str = ""
+    pay: str = ""
+    unpaid: bool = False
     score: int = Field(ge=1, le=10)
     summary: str = Field(min_length=1)
     met: list[Met] = []
     gaps: list[Gap] = []
+    # Defaults keep fits saved before these fields readable.
+    verdict: Literal["apply", "maybe", "skip", ""] = ""  # "" = scored before verdicts existed
+    verdict_reason: str = ""
+    apply_method: Literal["email", "link"] = "link"
+    apply_email: str = ""
+    apply_quote: str = ""
 
 
 _ITEM = {"type": "object", "properties": {"requirement": {"type": "string"}, "required": {"type": "boolean"}}}
@@ -195,6 +203,8 @@ FIT_SCHEMA = {
         "role": {"type": "string"},
         "location": {"type": "string"},
         "work_mode": {"type": "string"},
+        "pay": {"type": "string"},
+        "unpaid": {"type": "boolean"},
         "score": {"type": "integer", "minimum": 1, "maximum": 10},
         "summary": {"type": "string"},
         "met": {
@@ -210,8 +220,14 @@ FIT_SCHEMA = {
             },
         },
         "gaps": {"type": "array", "items": {**_ITEM, "required": ["requirement", "required"]}},
+        "verdict": {"type": "string", "enum": ["apply", "maybe", "skip"]},
+        "verdict_reason": {"type": "string"},
+        "apply_method": {"type": "string", "enum": ["email", "link"]},
+        "apply_email": {"type": "string"},
+        "apply_quote": {"type": "string"},
     },
-    "required": ["company", "role", "score", "summary", "met", "gaps"],
+    "required": ["company", "role", "pay", "unpaid", "score", "summary", "met", "gaps",
+                 "verdict", "verdict_reason", "apply_method", "apply_email", "apply_quote"],
 }
 
 
@@ -256,8 +272,19 @@ def _gist(lines: list[str], chunk: Chunk) -> str:
     return " ".join(said)[:300]
 
 
-def check_fit(answer: dict, source: str) -> FitAnswer:
+def check_fit(answer: dict, source: str, posting: str = "") -> FitAnswer:
+    """`posting` given: an email application must quote the posting, address included.
+    Without it (the CLI saving a hand-run fit) that check is skipped."""
     fit = FitAnswer.model_validate(answer)
+    if fit.apply_method == "email":
+        if not fit.apply_email.strip() or "@" not in fit.apply_email:
+            raise Invalid("apply_method is email but apply_email is not an address")
+        if posting and not (_norm(fit.apply_quote) and _norm(fit.apply_quote) in _norm(posting)):
+            raise Invalid(f'apply_quote "{fit.apply_quote}" is not in the posting. Copy the sentence exactly.')
+        if posting and fit.apply_email.strip().casefold() not in fit.apply_quote.casefold():
+            raise Invalid("apply_email must appear in apply_quote, the posting's own sentence")
+    else:
+        fit.apply_email = fit.apply_quote = ""
     if not fit.met and not fit.gaps:
         raise Invalid("met and gaps are both empty; list what the posting asks for")
     lines = source.split("\n")

@@ -39,7 +39,7 @@ export class LockPage {
       this.busy.set(false);
       if (result.ok) {
         const next = this.route.snapshot.queryParamMap.get('next');
-        this.router.navigateByUrl(next && next !== '/login' ? next : '/generate');
+        this.router.navigateByUrl(next && next !== '/login' ? next : '/today');
         return;
       }
       this.error.set(result.message ?? 'That password is not right.');
