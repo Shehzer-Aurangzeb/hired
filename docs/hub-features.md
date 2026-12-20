@@ -26,7 +26,7 @@ It replaces the warm-paper theme in `frontend/src/styles.css`. One tinted gray s
 **Light**
 - Surfaces: page `#F8FAF8`. Card `#FFFFFF` with a 1px `#E3E6E2` ring and shadow `0 1px 2px rgba(29,33,28,.04)`. Side menu `#F1F3F0`. Subtle fills `#EEF1ED` and `#F4F6F3`.
 - Text: primary `#1D211C`, secondary `#4B504A`, muted `#60655F`. Quiet dots `#C7CBC6`.
-- Accent: `#F76B15` for dots, bars and badges. Accent text `#C44A00`. Soft accent fill `#FFEFD6`. Primary button `#C94F00` with white text.
+- Accent: `#F76B15` for dots, bars and badges. Accent text `#C44A00`. Soft accent fill `#FFEFD6`. Primary button is the olive moss gradient (`#66763A` to `#475425`) with white text; orange never fills a button.
 - Status colours, used only for a real status: green `#E9F6E9` / `#2A7E3B`, blue `#E6F4FE` / `#0D74CE`, amber `#FFF7C2` / `#AB6400`.
 
 **Dark** (a toggle that flips the same tokens)
@@ -40,7 +40,7 @@ It replaces the warm-paper theme in `frontend/src/styles.css`. One tinted gray s
 - Page title 28px/600 with letter-spacing -0.025em. Body 13.5 to 14.5px. Section labels 13px/600.
 
 **Rules**
-- One primary (orange) button per view. Every other button is a white outline button.
+- One primary (olive) button per view. Every other button is a white outline button.
 - No rainbow chips. A row's type is a 6px dot plus a muted label. Both turn orange only when the row needs Shehzar now.
 - A button that runs a skill shows the command in mono, so it's clear when Claude will run.
 - Radius: 8px for controls, 12px for lists, 14px for detail panels. A list is one card with divided rows, not a card per row.
