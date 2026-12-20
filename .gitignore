@@ -6,7 +6,10 @@ __pycache__/
 backend/profile/master.md
 backend/storage/
 .gstack/
-backend/hired.db*
+*.db
+*.db-shm
+*.db-wal
+*.db.*
 backend/backups/
 
 # Your CV, in any format. The layout reference, not content: it has your phone
