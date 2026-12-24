@@ -536,6 +536,8 @@ export interface Application {
   notes: string | null;
   /** The posting's facts by section. Empty fields mean the posting did not say. */
   info: Partial<PostingInfo>;
+  /** Others that look like the same job: a warning only. Always empty in the list. */
+  duplicates: { id: number; company: string; role: string; status: ApplicationStatus }[];
 }
 
 /** Null until sorted (or while the model step has it). See backend/app/mail.py. */

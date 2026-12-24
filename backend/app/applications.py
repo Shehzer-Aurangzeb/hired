@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from . import fit, mail, people, today
+from . import fit, jobs, mail, people, today
 from .db import SessionDep
 from .models import ParsedJd
 from .outreach import Info
@@ -83,14 +83,17 @@ class ApplicationOut(BaseModel):
     notes: str | None
     # The posting's facts by section. Its people come from /applications/{id}/people.
     info: dict = {}
+    # Others that look like the same job (jobs.duplicates). Empty in the list.
+    duplicates: list[dict] = []
 
     @classmethod
-    def of(cls, row: Application) -> "ApplicationOut":
+    def of(cls, row: Application, duplicates: list[dict] = []) -> "ApplicationOut":
         return cls(
             **row.model_dump(exclude={"pdf", "applied_at", "created_at", "outreach"}),
             has_pdf=row.pdf is not None,
             applied_at=stamp(row.applied_at),
             created_at=stamp(row.created_at) or "",
+            duplicates=duplicates,
         )
 
 
@@ -159,12 +162,13 @@ def create_application(body: ApplicationIn, session: SessionDep) -> ApplicationO
     session.add(row)
     session.commit()
     session.refresh(row)
-    return ApplicationOut.of(row)
+    return ApplicationOut.of(row, jobs.duplicates(session, row))
 
 
 @router.get("/{application_id}")
 def get_application(application_id: int, session: SessionDep) -> ApplicationOut:
-    return ApplicationOut.of(_get(session, application_id))
+    row = _get(session, application_id)
+    return ApplicationOut.of(row, jobs.duplicates(session, row))
 
 
 @router.patch("/{application_id}")
@@ -194,7 +198,7 @@ def patch_application(
     session.add(row)
     session.commit()
     session.refresh(row)
-    return ApplicationOut.of(row)
+    return ApplicationOut.of(row, jobs.duplicates(session, row))
 
 
 @router.delete("/{application_id}", status_code=204)
