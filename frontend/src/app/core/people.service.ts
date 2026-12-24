@@ -87,6 +87,11 @@ export class PeopleService {
     return this.http.post<Person>(`${API}/api/people/${id}/sent`, {});
   }
 
+  /** Hides the person from Today and Due until the date (YYYY-MM-DD, after today). */
+  remind(id: number, on: string): Observable<Person> {
+    return this.http.post<Person>(`${API}/api/people/${id}/remind`, { on });
+  }
+
   /** Stops the person by hand. */
   stop(id: number): Observable<Person> {
     return this.http.post<Person>(`${API}/api/people/${id}/stop`, {});

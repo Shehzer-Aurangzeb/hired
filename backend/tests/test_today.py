@@ -613,7 +613,7 @@ def test_an_accepted_person_with_no_longer_message_is_a_message_row(api):
         "key": f"outreach:{ids['tamsin vale']}:message:2026-12-15", "source": "outreach", "kind": "Message",
         "title": "Tamsin Vale accepted, send the longer message",
         "context": "Brightloom · LinkedIn · Accepted 2 days ago", "minutes": 3, "group": "now", "hot": True,
-        "since": "2026-12-17", "done": False, "stale": False,
+        "since": "2026-12-17", "done": False, "stale": False, "person_id": ids["tamsin vale"],
         "action": {"type": "open", "route": "/outreach", "label": "Open"},
     }]
 
@@ -684,6 +684,109 @@ def test_an_accept_due_on_a_done_follow_up_date_is_a_new_open_message_row(api):
             for r in outreach_rows(api.get("/api/today").json())] == [
         (f"outreach:{ids['wren halloway']}:message:2026-12-17", "Wren Halloway accepted, send the longer message",
          "Email · Accepted today", "today", False, False)]
+
+
+def application(company: str, role: str = "Frontend Engineer", fit: int = 8, status: str = "applied",
+                applied: datetime | None = datetime(2026, 12, 15, 12), **fields) -> Application:
+    return Application(company=company, role=role, jd_text="A posting.", fit_score=fit, fit_reasoning="",
+                       status=status, applied_at=applied, **fields)
+
+
+def add_applications(engine, *applications: Application) -> list[int]:
+    with Session(engine) as session:
+        session.add_all(applications)
+        session.commit()
+        return [a.id for a in applications]
+
+
+def test_outreach_rows_name_the_linked_job(api):
+    app_id, = add_applications(api.engine, application("Quarrystone", "Platform Engineer"))
+    add_people(api.engine,
+               Person(name="Odile Brandt", key="odile brandt", company="Quarrystone", sent_on=date(2026, 12, 7),
+                      application_id=app_id),
+               Person(name="Tamsin Vale", key="tamsin vale", company="Quarrystone", sent_on=date(2026, 12, 9),
+                      accepted_on=DAY, application_id=app_id),
+               Person(name="Pell Arno", key="pell arno", company="Quarrystone", application_id=app_id,
+                      messages=[{"kind": "connection_note", "text": "Hi", "sent_at": None}]))
+    assert [r["context"] for r in board(api)["outreach"]] == [
+        "Platform Engineer · 3 days overdue · LinkedIn",
+        "Quarrystone · Platform Engineer · LinkedIn · Accepted today",
+        "Platform Engineer · Note drafted · LinkedIn"]
+
+
+@pytest.mark.parametrize("person", [
+    dict(sent_on=date(2026, 12, 7)),
+    dict(sent_on=date(2026, 12, 7), accepted_on=date(2026, 12, 9)),
+    dict(sent_on=date(2026, 12, 1), accepted_on=date(2026, 12, 2), messaged_on=date(2026, 12, 3)),
+    dict(messages=[{"kind": "connection_note", "text": "Hi", "sent_at": None}]),
+], ids=["note sent", "accepted", "messaged", "drafted"])
+def test_a_reminder_hides_a_person_until_its_date_and_shows_them_on_it(api, monkeypatch, person):
+    ids = add_people(api.engine, Person(name="Odile Brandt", key="odile brandt", **person))
+    row, = board(api)["outreach"]
+    assert row["person_id"] == ids["odile brandt"]
+    api.post(f"/api/people/{row['person_id']}/remind", json={"on": "2027-01-04"}).raise_for_status()
+    assert board(api)["outreach"] == []
+    monkeypatch.setattr(today, "local_day", lambda: date(2027, 1, 3))
+    assert board(api)["outreach"] == []
+    monkeypatch.setattr(today, "local_day", lambda: date(2027, 1, 4))
+    assert [r["person_id"] for r in board(api)["outreach"]] == [ids["odile brandt"]]
+
+
+def test_a_reminder_needs_a_later_day(api):
+    ids = add_people(api.engine, Person(name="Odile Brandt", key="odile brandt", sent_on=date(2026, 12, 7)))
+    assert api.post(f"/api/people/{ids['odile brandt']}/remind", json={"on": "2026-12-17"}).status_code == 409
+    assert api.post("/api/people/999/remind", json={"on": "2027-01-04"}).status_code == 404
+    assert len(board(api)["outreach"]) == 1
+
+
+# ---------- applied, nobody contacted ----------
+
+
+def uncontacted(api, older: bool = False) -> list[str]:
+    return [r["company"] for r in board(api)["uncontacted"] if r["older"] == older]
+
+
+def test_uncontacted_shows_14_days_and_fit_7_best_first_and_the_rest_as_older(api):
+    ids = add_applications(
+        api.engine,
+        application("Seven", fit=7),
+        application("Nine", fit=9),
+        application("Edge", fit=8, applied=datetime(2026, 12, 3, 12)),
+        application("Too old", fit=9, applied=datetime(2026, 12, 2, 12)),
+        application("Low fit", fit=6),
+        application("No date", fit=5, applied=None),
+        application("Not sent", status="saved", applied=None),
+        application("Closed", status="rejected"))
+    assert uncontacted(api) == ["Nine", "Edge", "Seven"]
+    assert uncontacted(api, older=True) == ["Too old", "Low fit", "No date"]
+    assert next(r for r in board(api)["uncontacted"] if r["company"] == "Nine") == {
+        "key": f"contact:{ids[1]}", "application_id": ids[1], "company": "Nine", "role": "Frontend Engineer",
+        "fit_score": 9, "applied_on": "2026-12-15", "older": False}
+
+
+def test_a_dismissed_application_stays_hidden_and_unchanged(api, monkeypatch):
+    app_id, = add_applications(api.engine, application("Globex"))
+    api.put("/api/today/marks", json={"key": f"contact:{app_id}", "state": "dismissed"})
+    assert uncontacted(api) == []
+    monkeypatch.setattr(today, "local_day", lambda: date(2026, 12, 18))
+    assert uncontacted(api) == []
+    with Session(api.engine) as session:
+        assert session.get(Application, app_id).status == "applied"
+
+
+def test_an_uncontacted_row_goes_once_a_person_is_saved_or_the_status_moves(api):
+    globex, initech = add_applications(api.engine, application("Globex"), application("Initech", fit=7))
+    assert uncontacted(api) == ["Globex", "Initech"]
+    api.post(f"/api/applications/{globex}/people", json={"name": "Odile Brandt"}).raise_for_status()
+    assert uncontacted(api) == ["Initech"]
+    api.patch(f"/api/applications/{initech}", json={"status": "replied"}).raise_for_status()
+    assert uncontacted(api) == []
+
+
+def test_a_person_at_the_company_counts_without_a_link_to_the_application(api):
+    add_applications(api.engine, application("Globex, Inc."), application("Initech"))
+    add_people(api.engine, Person(name="Odile Brandt", key="odile brandt", company="globex"))
+    assert uncontacted(api) == ["Initech"]
 
 
 # ---------- the board ----------

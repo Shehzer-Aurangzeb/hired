@@ -176,6 +176,73 @@
         </div>
       </section>
 
+      <section class="card" aria-labelledby="outreach-title">
+        <header class="card-head flex-wrap !items-baseline">
+          <h2 id="outreach-title" class="text-[18px] font-semibold tracking-tight">People to contact</h2>
+          <span class="text-fg-subtle text-[12px]">messages and follow-ups that are due</span>
+          @if (b.outreach.length) {
+            <a class="link ml-auto text-[12px]" routerLink="/outreach">Open Outreach</a>
+          }
+        </header>
+        <div class="divide-line divide-y">
+          @for (r of b.outreach; track r.key) {
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+              <a class="flex min-w-0 flex-[1_1_260px] flex-col gap-0.5 hover:underline" routerLink="/outreach">
+                <span class="truncate font-medium">{{ r.title }}</span>
+                <span class="text-fg-subtle text-[12.5px]">{{ r.context }}</span>
+              </a>
+              <span class="chip shrink-0 border-transparent font-medium" [class]="tones[r.hot ? 'hot' : 'wait']">{{ r.kind }}</span>
+              <label class="text-fg-muted flex shrink-0 items-center gap-1.5 text-[12px]">
+                Remind me
+                <input
+                  #on
+                  type="date"
+                  class="border-line rounded-md border bg-transparent px-2 py-1 text-[12px]"
+                  [min]="tomorrow()"
+                  [attr.aria-label]="'Remind me about ' + r.title + ' on'"
+                />
+              </label>
+              <button type="button" class="btn btn-outline !min-h-8 shrink-0 !px-2.5 !py-1 text-[12px]" [attr.aria-label]="'Set reminder for ' + r.title" (click)="remind(r, on.value)">Set</button>
+            </div>
+          } @empty {
+            <p class="text-fg-subtle px-4 py-3 text-[13px]">Nobody to message today.</p>
+          }
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="uncontacted-title">
+        <header class="card-head flex-wrap !items-baseline">
+          <h2 id="uncontacted-title" class="text-[18px] font-semibold tracking-tight">Applied, nobody contacted</h2>
+          <span class="text-fg-subtle text-[12px]">{{ showOlder() ? 'every application' : 'last 14 days, fit 7 or higher' }}</span>
+        </header>
+        <div class="divide-line divide-y">
+          @for (a of uncontacted(); track a.key) {
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+              <a class="flex min-w-0 flex-[1_1_260px] flex-col gap-0.5 hover:underline" [routerLink]="['/applications', a.application_id]">
+                <span class="truncate font-medium">{{ a.company }}<span class="text-fg-subtle font-normal"> · {{ a.role }}</span></span>
+                <span class="text-fg-subtle truncate text-[12.5px]">fit {{ a.fit_score }} · {{ appliedOn(a.applied_on) }}</span>
+              </a>
+              <app-run-button
+                class="shrink-0 [&_button]:!min-h-8 [&_button]:!px-2.5 [&_button]:!py-1 [&_button]:text-[12px] [&_code]:hidden"
+                skill="outreach"
+                [args]="'find a person at ' + a.company + ' for application ' + a.application_id"
+                label="Find someone"
+              />
+              <button type="button" class="btn btn-ghost !min-h-8 shrink-0 !px-2 text-[12px]" [attr.aria-label]="'Dismiss ' + a.company" (click)="dismissKey(a.key)">Dismiss</button>
+            </div>
+          } @empty {
+            <p class="text-fg-subtle px-4 py-3 text-[13px]">Nobody left to find{{ showOlder() ? '' : ' for recent applications' }}.</p>
+          }
+        </div>
+        @if (olderCount()) {
+          <div class="border-line border-t px-4 py-2.5">
+            <button type="button" class="link text-[12.5px]" [attr.aria-expanded]="showOlder()" (click)="showOlder.set(!showOlder())">
+              {{ showOlder() ? 'Hide older' : 'Show older (' + olderCount() + ')' }}
+            </button>
+          </div>
+        }
+      </section>
+
       <section class="card" aria-labelledby="oss-title">
         <header class="card-head flex-wrap !items-baseline">
           <h2 id="oss-title" class="text-[18px] font-semibold tracking-tight">Open source</h2>

@@ -226,7 +226,7 @@ def test_a_drafted_note_shows_on_today_until_it_is_sent(api, capsys, monkeypatch
     ines = json.loads(out)["id"]
     assert [(r["kind"], r["title"], r["context"], r["hot"]) for r in rows()] == [
         ("Send", "Ines Okoro, Fernbrook", "Note drafted · LinkedIn", False)]
-    assert "Outreach to send" in [b["label"] for b in api.get("/api/today").json()["board"]["backlog"]]
+    assert ines in [r["person_id"] for r in api.get("/api/today").json()["board"]["outreach"]]
     key = rows()[0]["key"]
     redraft = {**NOTE, "text": "A shorter note."}
     run_stdin(capsys, monkeypatch, {"name": "Ines Okoro", "messages": [redraft]}, "person", "set", str(ines))

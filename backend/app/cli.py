@@ -1329,8 +1329,8 @@ def people_write(argv: list[str]) -> int:
             print(json.dumps(cards, default=str, indent=2))
             return 0
         day = args.on or today.local_day()
-        step = {"sent": people.record_sent, "stop": people.record_stop}.get(
-            args.step,  # accepted, replied: an explicit mark sets the date, unlike mail's fill-only-empty
+        step = {"sent": people.record_sent, "stop": people.record_stop, "accepted": people.accept}.get(
+            args.step,  # replied (and accepted): an explicit mark sets the date, unlike mail's fill-only-empty
             lambda p, d: setattr(p, f"{args.step}_on", d))
         # ponytail: no import lock, it is in-process only; a separate cli process can't share it.
         try:

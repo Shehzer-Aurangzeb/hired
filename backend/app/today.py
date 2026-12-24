@@ -18,6 +18,7 @@ from . import people, runs
 from .db import SessionDep
 from .events import HIDDEN
 from .interviews import HOT_DAYS, _chip, _stage
+from .jobs import company_key
 from .mail import GITHUB_THREAD
 from .oss import needing_ping, open_picks, ping_since
 from .startups import open_count
@@ -319,7 +320,11 @@ CHANNELS = {"email": "Email", "linkedin": "LinkedIn"}  # "other" gets no label
 def outreach(session: Session, day: date) -> list[dict]:
     """One row per due person (people.state): MESSAGE when accepted and the
     longer message is due, FOLLOW-UP otherwise; hot (Now) when overdue, most
-    overdue first. Then SEND for each never-sent person with a drafted message."""
+    overdue first. Then SEND for each never-sent person with a drafted message,
+    unless they have a reminder for a later day. The linked application's role leads
+    the context."""
+    roles = dict(session.exec(select(Application.id, Application.role)
+                              .join(Person, Person.application_id == Application.id)).all())
     due = [(p, st) for p in session.exec(select(Person).order_by(Person.id)) if (st := people.state(p, day))["is_due"]]
     rows = []
     for p, st in sorted(due, key=lambda d: -d[1]["overdue"]):
@@ -334,19 +339,20 @@ def outreach(session: Session, day: date) -> list[dict]:
             "kind": "Message" if message else "Follow-up",
             "title": f"{p.name} accepted, {st['why_tail']}" if message
                      else ", ".join(filter(None, (p.name, p.company))),
-            "context": " · ".join(filter(None, (p.company, channel, st["why_lead"]) if message
-                                     else (st["why_lead"], channel))),
+            "context": " · ".join(filter(None, (p.company, roles.get(p.application_id), channel, st["why_lead"]) if message
+                                     else (roles.get(p.application_id), st["why_lead"], channel))),
             "minutes": 3 if message else 2,
             "group": "now" if hot else "today",
             "hot": hot,
             "since": day,  # the context says how overdue; a stale label would repeat it
+            "person_id": p.id,
             "action": {"type": "open", "route": "/outreach", "label": "Open"},
         })
     # A drafted first note or email (a message with no sent date on a person never sent) waits to be sent.
     for p in session.exec(select(Person).where(Person.sent_on.is_(None), Person.stopped_on.is_(None),
                                                Person.replied_on.is_(None)).order_by(Person.id)):
         draft = next((m for m in p.messages if not m.get("sent_at") and not m.get("from_them")), None)
-        if draft is None:
+        if draft is None or (p.follow_up_due and p.follow_up_due > day):
             continue
         what = {"connection_note": "Note", "email": "Email"}.get(draft.get("kind"), "Message")
         rows.append({
@@ -355,11 +361,12 @@ def outreach(session: Session, day: date) -> list[dict]:
             "source": "outreach",
             "kind": "Send",
             "title": ", ".join(filter(None, (p.name, p.company))),
-            "context": " · ".join(filter(None, (f"{what} drafted", CHANNELS.get(p.channel, "")))),
+            "context": " · ".join(filter(None, (roles.get(p.application_id), f"{what} drafted", CHANNELS.get(p.channel, "")))),
             "minutes": 2,
             "group": "today",
             "hot": False,
             "since": day,
+            "person_id": p.id,
             "action": {"type": "open", "route": "/outreach", "label": "Open"},
         })
     return rows
@@ -469,16 +476,43 @@ def oss_board(session: Session, day: date, github_rows: list[dict]) -> list[dict
     return sorted(rows, key=lambda r: (r["old"], order[r["tone"]], -r["since"].toordinal()))
 
 
+CONTACT_DAYS = 14  # applications this recent and this good show by default; the rest are older
+CONTACT_FIT = 7
+
+
+def uncontacted(session: Session, day: date) -> list[dict]:
+    """One row per application still at applied with nobody saved for it or its
+    company, best fit first. The key has no date, so a dismiss is permanent.
+    ponytail: SQLite can reuse the id of a deleted newest application, and its
+    dismiss with it; drop the mark on delete if that ever hides one."""
+    linked, companies = set(), set()
+    for app_id, own, applied_to in session.exec(
+            select(Person.application_id, Person.company, Application.company)
+            .join(Application, Person.application_id == Application.id, isouter=True)):
+        linked.add(app_id)
+        companies |= {company_key(name) for name in (own, applied_to) if name}
+    rows = []
+    for app_id, company, role, fit, applied_at in session.exec(
+            select(Application.id, Application.company, Application.role, Application.fit_score, Application.applied_at)
+            .where(Application.status == "applied")):
+        if app_id in linked or company_key(company) in companies:
+            continue
+        on = local(applied_at).date() if applied_at else None
+        recent = on is not None and on >= day - timedelta(days=CONTACT_DAYS)
+        rows.append({"key": f"contact:{app_id}", "application_id": app_id, "company": company, "role": role,
+                     "fit_score": fit, "applied_on": on, "older": not (recent and fit >= CONTACT_FIT)})
+    return sorted(rows, key=lambda r: (-r["fit_score"], -(r["applied_on"] or date.min).toordinal()))
+
+
 def backlog(session: Session, day: date, rows: list[dict]) -> list[dict]:
     """Counts only: work that waits on its own page, not on Today."""
     def of(source: str) -> list[dict]:
         return [r for r in rows if r["source"] == source and not r["done"]]
 
-    reach, picks, decide = of("outreach"), of("picks"), of("events")
+    picks, decide = of("picks"), of("events")
     ratings = list(session.exec(select(JobMatch.rating)))
     waiting = session.exec(select(func.count()).select_from(Job).where(Job.status == "waiting")).one()
     found = [
-        (len(reach), "Outreach to send", f"{sum(r['hot'] for r in reach)} overdue" if any(r["hot"] for r in reach) else "", "/outreach"),
         (len(ratings), "Matches to triage", f"{ratings.count('Strong')} Strong" if "Strong" in ratings else "", "/jobs"),
         (waiting, "Postings to paste", "", "/jobs"),
         (len(picks), "OSS picks", f"{sum(r['group'] == 'today' for r in picks)} for today" if picks else "", "/open-source"),
@@ -497,6 +531,8 @@ def board(session: Session, day: date, rows: list[dict], marks: dict) -> dict:
     return {
         "motion": keep(motion(session, day)),
         "messages": [r for r in rows if r["source"] == "mail" and not r["done"]],
+        "outreach": [r for r in rows if r["source"] == "outreach" and not r["done"]],
+        "uncontacted": keep(uncontacted(session, day)),
         # GitHub rows before marks: a dismissed queue row must not hide its PR's news.
         "oss": keep(oss_board(session, day, github(session, day))),
         "backlog": backlog(session, day, rows),
@@ -545,7 +581,7 @@ def queue(session: Session, day: date) -> dict:
     try:
         board_body = board(session, day, rows, marks)
     except Exception as error:  # nor does a broken board
-        board_body = {"motion": [], "messages": [], "oss": [], "backlog": []}
+        board_body = {"motion": [], "messages": [], "outreach": [], "uncontacted": [], "oss": [], "backlog": []}
         errors.append({"source": "board", "message": str(error)[:200]})
     return {
         "day": day,
