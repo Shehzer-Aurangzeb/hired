@@ -69,15 +69,38 @@ def test_nothing_after_the_follow_up_then_stopped_no_reply_a_week_later():
     assert at(accepted, "2026-12-10")["status_text"] == "Accepted, followed up"
 
 
-def test_a_stored_due_date_never_brings_a_second_follow_up_or_delays_an_accept():
+def test_a_stored_due_date_never_brings_a_second_follow_up():
     followed = Person(name="A", key="a", sent_on=D("2026-12-01"), followed_up_on=D("2026-12-08"),
                       follow_up_due=D("2026-12-10"))
     assert not at(followed, "2026-12-12")["is_due"]
     assert at(followed, "2026-12-15")["status_text"] == "Stopped, no reply"
-    accepted = Person(name="A", key="a", sent_on=D("2026-12-14"), accepted_on=D("2026-12-16"),
-                      follow_up_due=D("2026-12-21"))  # stored for the note, before the accept
-    s = at(accepted, "2026-12-16")
+
+
+@pytest.mark.parametrize("how", ["mail", "by hand"])
+def test_an_accept_drops_the_notes_due_date_and_one_picked_after_it_holds(how):
+    p = Person(name="A", key="a", sent_on=D("2026-12-14"), follow_up_due=D("2026-12-21"))  # stored for the note
+    if how == "mail":
+        for f, v in people.fill(p, {"accepted_on": D("2026-12-16")}).items():
+            setattr(p, f, v)
+    else:
+        people.accept(p, D("2026-12-16"))
+    s = at(p, "2026-12-16")
     assert (s["is_due"], s["why_tail"]) == (True, "send the longer message")
+
+    people.remind(p, D("2026-12-28"), D("2026-12-16"))
+    assert not at(p, "2026-12-27")["is_due"]
+    s = at(p, "2026-12-28")
+    assert (s["is_due"], s["overdue"], s["why_tail"]) == (True, 0, "send the longer message")
+    # The same accept seen again (each mail sort, a corrected date) keeps the picked date.
+    assert people.fill(p, {"accepted_on": D("2026-12-16")}) == {}
+    people.accept(p, D("2026-12-15"))
+    assert p.follow_up_due == D("2026-12-28")
+
+
+def test_a_note_recorded_after_its_accept_leaves_the_longer_message_due():
+    p = Person(name="A", key="a", accepted_on=D("2026-12-16"))
+    people.record_sent(p, D("2026-12-16"))
+    assert at(p, "2026-12-16")["why_tail"] == "send the longer message"
 
 
 def test_an_explicit_due_date_wins():

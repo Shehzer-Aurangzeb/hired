@@ -40,6 +40,21 @@ export interface QueueRow {
   /** Mail rows only: Gmail's preview, and whether a job-board tracker sent it (Clear takes it). */
   snippet?: string;
   old?: boolean;
+  /** Outreach rows only: who a reminder is set on. */
+  person_id?: number;
+}
+
+/** An application still at applied with nobody saved for it or its company. */
+export interface UncontactedItem {
+  key: string;
+  application_id: number;
+  company: string;
+  role: string;
+  fit_score: number;
+  /** YYYY-MM-DD; null on a row that never recorded it. */
+  applied_on: string | null;
+  /** Past the 14 days or under fit 7: behind Show older. */
+  older: boolean;
 }
 
 /** green ok, orange hot (needs him soon), blue info (booked, coming), gray wait, red no. */
@@ -95,8 +110,15 @@ export interface TodayQueue {
     synced_at: string | null;
   };
   groups: { key: QueueRow['group']; title: string; rows: QueueRow[] }[];
-  /** Today as a status page: what is in motion, what waits on him, PRs, and counts for the rest. */
-  board: { motion: MotionItem[]; messages: QueueRow[]; oss: OssItem[]; backlog: BacklogItem[] };
+  /** Today as a status page: what is in motion, what waits on him, who to contact, PRs, and counts for the rest. */
+  board: {
+    motion: MotionItem[];
+    messages: QueueRow[];
+    outreach: QueueRow[];
+    uncontacted: UncontactedItem[];
+    oss: OssItem[];
+    backlog: BacklogItem[];
+  };
   /** What starts from today to 6 days ahead, by date: events and interviews. */
   week: { date: string; dow: string; day: number; what: string; note: string }[];
   /** A queue source that failed: its rows are missing, the rest still load. */

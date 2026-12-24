@@ -300,3 +300,38 @@ def test_patch_saves_a_fit_check_onto_a_kept_application(client):
     assert body["status"] == "saved"
     assert len(client.get("/api/applications").json()) == 1
     assert client.patch(f"/api/applications/{application_id}", json={"status": "maybe"}).status_code == 422
+
+
+# ---------- the duplicate warning ----------
+
+
+def save(client, **fields) -> dict:
+    return client.post("/api/applications", json=KEPT | fields).json()
+
+
+def test_the_same_job_id_under_another_company_and_site_is_a_duplicate(client):
+    first = save(client, company="Initech Digital (Globex / Smart Savings)", role="Junior Full Stack Engineer",
+                 url="https://jobs.globex.example/apply/qRtYpLmNab/Junior-Full-Stack-Engineer")
+    second = save(client, company="Globex", role="Junior Full Stack Engineer",
+                  url="https://globex.applytojob.com/apply/qRtYpLmNab/Junior-Full-Stack-Engineer")
+    warned = [{"id": first["id"], "company": first["company"], "role": first["role"], "status": first["status"]}]
+    assert (first["duplicates"], second["duplicates"]) == ([], warned)
+    assert client.get(f"/api/applications/{second['id']}").json()["duplicates"] == warned
+    # Both are kept: it only warns.
+    assert len(client.get("/api/applications").json()) == 2
+
+
+def test_a_longer_title_on_another_board_is_a_duplicate_at_the_same_company(client):
+    first = save(client, company="Hooli", role="Junior Frontend Developer", jd_text="The whole posting. " * 40,
+                 url="https://jobs.lever.co/hooli/0b1c2d3e-6ac5-4103-b68c-3d399fc10b35")
+    second = save(client, company="Hooli Inc.", role="Junior Frontend Developer, Custom Webshop Development",
+                  jd_text="A short summary.", url="https://ca.linkedin.com/jobs/view/4400000001")
+    assert [d["id"] for d in second["duplicates"]] == [first["id"]]
+
+
+def test_another_role_company_or_shared_tracking_id_is_no_duplicate(client):
+    save(client, company="Hooli", role="Frontend Developer",
+         url="https://www.linkedin.com/jobs/collections/?currentJobId=4400000001")
+    assert save(client, company="Hooli", role="Backend Developer", url=None)["duplicates"] == []
+    assert save(client, company="Initech", role="Frontend Developer",
+                url="https://www.linkedin.com/jobs/collections/?currentJobId=4400000001")["duplicates"] == []

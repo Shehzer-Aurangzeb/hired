@@ -5,6 +5,7 @@ import { ApplicationsService } from '../../core/applications.service';
 import { syncedAgo } from '../../core/dates';
 import { GmailService } from '../../core/gmail.service';
 import { MailItem } from '../../core/models';
+import { PeopleService } from '../../core/people.service';
 import { ReplyService, splitDraft } from '../../core/reply.service';
 import { RunsService } from '../../core/runs.service';
 import { ToastService } from '../../core/toast.service';
@@ -31,7 +32,7 @@ const TONES: Record<BoardTone, string> = {
 
 /**
  * Today as a status page: what is in motion with companies, what waits on a
- * reply, each pull request, and counts for the backlog that lives on other
+ * reply, who to message, applications nobody was contacted for, each pull request, and counts for the backlog that lives on other
  * pages. A reply row opens inline to the email, then its draft, with the
  * conversation card's send actions and the feature 05 draft chat.
  */
@@ -51,6 +52,7 @@ export class TodayPage {
   private readonly runs = inject(RunsService);
   private readonly toast = inject(ToastService);
   private readonly gmail = inject(GmailService);
+  private readonly people = inject(PeopleService);
   readonly send = inject(ReplyService);
 
   readonly queue = signal<TodayQueue | null>(null);
@@ -70,6 +72,16 @@ export class TodayPage {
   /** Run all starts the same three as the backend's sweep. */
   readonly sweepSkills = ['job-search', 'oss-picks', 'hackathons'];
   readonly tones = TONES;
+  /** Applied, nobody contacted: the last 14 days at fit 7 or more, or everything. */
+  readonly showOlder = signal(false);
+  readonly uncontacted = computed(() => (this.queue()?.board.uncontacted ?? []).filter((r) => this.showOlder() || !r.older));
+  readonly olderCount = computed(() => (this.queue()?.board.uncontacted ?? []).filter((r) => r.older).length);
+  /** The first day a reminder can have, YYYY-MM-DD. */
+  readonly tomorrow = computed(() => {
+    const day = local(this.queue()!.day);
+    day.setDate(day.getDate() + 1);
+    return day.toLocaleDateString('en-CA');
+  });
   /** The button that opened the chat, focused again when Escape closes it. */
   private trigger: HTMLElement | null = null;
   private readonly chat = viewChild(DraftChat);
@@ -152,6 +164,25 @@ export class TodayPage {
   /** Hides a board item for good; new news on it comes back under a new key. */
   dismissKey(key: string): void {
     this.today.mark(key, 'dismissed').subscribe({ next: () => this.marked(), error: () => this.markFailed.set(true) });
+  }
+
+  /** Remind me: the person leaves Today and comes back on the date. */
+  remind(row: QueueRow, on: string): void {
+    // A date typed by hand can pass through years like 0002, and skips the input's min.
+    if (on < this.tomorrow()) return;
+    this.people.remind(row.person_id!, on).subscribe({
+      next: () => {
+        this.toast.ok(`Back on Today on ${MONTH_DAY.format(local(on))}.`);
+        this.marked();
+      },
+      error: () => {
+        /* the error interceptor already shows a toast */
+      },
+    });
+  }
+
+  appliedOn(day: string | null): string {
+    return day ? `applied ${MONTH_DAY.format(local(day))}` : 'no applied date';
   }
 
   /** Dismisses rejections, closed processes, merged PRs and tracker mail at once. */

@@ -68,6 +68,17 @@
       </div>
     </header>
 
+    @if (application.duplicates.length) {
+      <!-- A warning, not a block: both stay as they are. -->
+      <p class="border-line bg-warn-soft/40 text-warn mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-[12.5px]">
+        <app-icon name="alert" [size]="13" />
+        Looks like a job you already have:
+        @for (d of application.duplicates; track d.id) {
+          <a class="link" [routerLink]="['/applications', d.id]">#{{ d.id }} {{ d.company }}, {{ d.role }} ({{ d.status }})</a>
+        }
+      </p>
+    }
+
     <section class="card mb-3 overflow-hidden">
       <div class="flex flex-wrap items-center gap-2 p-3.5">
         <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Move through the pipeline">

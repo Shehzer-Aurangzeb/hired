@@ -53,6 +53,33 @@ def company_key(name: str) -> str:
     return re.sub(r" (?:inc|ltd|llc|corp)$", "", role_key(name))
 
 
+def _job_ids(url: str | None) -> set[str]:
+    """The posting ids in a link's path: a UUID, a segment with a long number, or
+    one in mixed case ("qRtYpLmNab"). A company slug can pass as one, so
+    duplicates also compares roles. The query is left out: LinkedIn repeats
+    tracking ids there."""
+    return {part for part in urlsplit(url or "").path.split("/")
+            if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", part, re.I) or re.search(r"\d{5}", part)
+            or (len(part) >= 6 and part.isalnum() and re.search(r"[a-z][A-Z]", part))}
+
+
+def _same_role(a: str, b: str) -> bool:
+    """One role's words start the other's: "Frontend Developer" and "Frontend Developer, Webshop"."""
+    short, long = sorted((role_key(a).split(), role_key(b).split()), key=len)
+    return bool(short) and long[:len(short)] == short
+
+
+def duplicates(session: Session, app: Application) -> list[dict]:
+    """Other applications that look like the same job: a like role, and the same
+    company or the same posting id in the link. Only a warning, so looser than
+    seen_check, which refuses."""
+    company, ids = company_key(app.company), _job_ids(app.url)
+    rows = session.exec(select(Application.id, Application.company, Application.role, Application.status, Application.url)
+                        .where(Application.id != app.id).order_by(Application.id.desc()))
+    return [{"id": id_, "company": other, "role": role, "status": status} for id_, other, role, status, url in rows
+            if _same_role(app.role, role) and (company_key(other) == company or ids & _job_ids(url))]
+
+
 def source(url: str) -> str:
     """The board from the URL's host; a company's own site is its host."""
     host = urlsplit(url).hostname or ""

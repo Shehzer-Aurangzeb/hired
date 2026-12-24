@@ -376,7 +376,12 @@ export class GeneratePage {
           .patch(kept.id, kept.status === 'saved' ? { ...row, status } : row)
           .pipe(tap((updated) => this.kept.set(updated)))
       : this.applications.create({ ...row, status, source: this.source(), url: this.url().trim() || null });
-    return saved.pipe(finalize(() => this.gen.saving.set(false)));
+    return saved.pipe(
+      tap(({ duplicates: [same] }) => {
+        if (same) this.toast.ok(`Saved, but it looks like #${same.id} ${same.company}, ${same.role} (${same.status}).`);
+      }),
+      finalize(() => this.gen.saving.set(false)),
+    );
   }
 
   readonly hasVariants = computed(() => (this.profile.value()?.titles.length ?? 0) > 1);

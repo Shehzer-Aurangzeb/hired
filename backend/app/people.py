@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
@@ -38,8 +39,8 @@ def state(p: Person, today: date) -> dict:
 
     Due 7 days after sent; on the accepted date until the longer message goes;
     7 days after the longer message; nothing after the follow-up, and stopped
-    (no_reply) 7 days after it. A stored follow_up_due wins over the computed date,
-    except that an accept is due that day and nothing is due after the follow-up.
+    (no_reply) 7 days after it. A stored follow_up_due wins over the computed date
+    (recording an accept clears it, see accept), but nothing is due after the follow-up.
     Replied, stopped and never-sent people are never due."""
     out = {"due": None, "is_due": False, "overdue": 0, "why_lead": "", "why_tail": "", "draft": None,
            "stopped_reason": p.stopped_reason}
@@ -61,11 +62,11 @@ def state(p: Person, today: date) -> dict:
     if p.messaged_on:
         status, text, due = "messaged", "Longer message sent", p.messaged_on + timedelta(FOLLOW_UP_DAYS)
     elif longer:
-        # Due the day they accept, even if a later date was stored for the note.
-        status, text, due = "accepted", "Accepted", min(p.accepted_on, p.follow_up_due or p.accepted_on)
+        # Due the day they accept. A stored date here was picked after the accept.
+        status, text, due = "accepted", "Accepted", p.accepted_on
     else:
         status, text, due = "sent", sent, p.sent_on + timedelta(FOLLOW_UP_DAYS)
-    if p.follow_up_due and not longer:
+    if p.follow_up_due:
         due = p.follow_up_due
     out.update(status=status, status_text=text, due=due)
     if due is None or due > today:
@@ -87,8 +88,20 @@ def _empty(value) -> bool:
 
 def fill(p: Person, incoming: dict) -> dict:
     """The fields of `incoming` to set on `p`: only those empty on `p`. Messages
-    count as one field, so they are added only to a person with none."""
-    return {k: v for k, v in incoming.items() if not _empty(v) and _empty(getattr(p, k))}
+    count as one field, so they are added only to a person with none. The one
+    field it empties: a new accept drops the due date stored for the note (accept)."""
+    changes = {k: v for k, v in incoming.items() if not _empty(v) and _empty(getattr(p, k))}
+    if "accepted_on" in changes and p.follow_up_due and p.messaged_on is None:
+        changes["follow_up_due"] = None
+    return changes
+
+
+def accept(p: Person, day: date) -> None:
+    """An accept marked by hand. The first one drops the due date stored for the
+    note, so the longer message is due that day; a date picked later stays."""
+    if p.accepted_on is None and p.messaged_on is None:
+        p.follow_up_due = None
+    p.accepted_on = day
 
 
 def _day(value: str | None) -> date | None:
@@ -121,7 +134,8 @@ def _contact(contact: dict, app: Application) -> dict:
         "replied_on": (max(theirs, default=None) or since) if status == "replied" else None,
         "stopped_on": since if status in ("closed", "no_reply") else None,
         "stopped_reason": {"closed": "by_hand", "no_reply": "no_reply"}.get(status),
-        "follow_up_due": _day(contact.get("follow_up_on")),
+        # An accepted contact's date was stored for the note, so it is dropped, as in accept.
+        "follow_up_due": None if status == "accepted" else _day(contact.get("follow_up_on")),
     }
 
 
@@ -226,7 +240,8 @@ def record_sent(p: Person, day: date) -> str:
             "messaged_on" if p.accepted_on and p.messaged_on is None else "followed_up_on")
     setattr(p, step, day)
     # A stored due date beats the computed one (state), so the new date is stored, not cleared. state ignores it after the follow-up.
-    p.follow_up_due = day + timedelta(FOLLOW_UP_DAYS)
+    # Except a note recorded after its accept: the longer message is due already.
+    p.follow_up_due = None if step == "sent_on" and p.accepted_on else day + timedelta(FOLLOW_UP_DAYS)
     return step
 
 
@@ -260,6 +275,13 @@ def record_stop(p: Person, day: date) -> None:
     if p.stopped_on:
         raise ValueError(f"{p.name} is already stopped.")
     p.stopped_on, p.stopped_reason = day, "by_hand"
+
+
+def remind(p: Person, on: date, day: date) -> None:
+    """Hides the person from Today and Due until `on` (state and today.outreach read it)."""
+    if on <= day:
+        raise ValueError("Pick a day after today.")
+    p.follow_up_due = on
 
 
 Step = Callable[[Person, date], object]
@@ -301,3 +323,13 @@ def post_sent(person_id: int, session: SessionDep) -> dict:
 def post_stop(person_id: int, session: SessionDep) -> dict:
     """Stops the person by hand today and returns the card."""
     return _step(session, person_id, record_stop)
+
+
+class RemindIn(BaseModel):
+    on: date
+
+
+@router.post("/people/{person_id}/remind")
+def post_remind(person_id: int, body: RemindIn, session: SessionDep) -> dict:
+    """Remind me on a date: the person is not due before it. Returns the card."""
+    return _step(session, person_id, lambda p, day: remind(p, body.on, day))
