@@ -18,6 +18,10 @@ Choose:
    - A project's bullets only. Never move a bullet to another project.
    - Mobile work (React Native, iOS, Android) only when the posting asks for
      mobile. A reader who sees it files the CV under mobile.
+     Exception: when the role itself includes visual or product design (design
+     engineer, product designer who codes), put the project the person designed
+     themselves first, with its design bullets, even if it is a mobile app.
+     Prefer it over bullets about building from someone else's designs.
 3. `skills`: items copied exactly from the skills rows, the ones the posting
    asks for first, most important first. At most twelve.
 4. `coverage`: for each thing the posting asks for, the chosen bullet ids that
